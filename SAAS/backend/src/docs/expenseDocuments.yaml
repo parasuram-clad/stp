@@ -1,0 +1,319 @@
+components:
+  schemas:
+    ExpenseDocument:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "f7d0a10c-54b2-4b33-9b66-1d2d0b6b9f0a"
+        tenantId:
+          type: string
+          example: "9d3c2b11-2222-4a82-bff4-de06bd1d5dc0"
+        expenseId:
+          type: string
+          example: "1e35e8c6-2d61-4bd2-9a8e-cc1d3e4f0a11"
+        taskId:
+          type: string
+          nullable: true
+          example: "b26f974f-af50-4902-ae19-36408ffef34b"
+        fileName:
+          type: string
+          example: "bill.pdf"
+        filePath:
+          type: string
+          example: "/uploads/bill.pdf"
+        fileSize:
+          type: integer
+          nullable: true
+          example: 123456
+        uploadedById:
+          type: string
+          nullable: true
+          example: "948f22d1-eea9-44dd-ae3a-f16a8f2485dc"
+        updatedById:
+          type: string
+          nullable: true
+          example: null
+        deletedById:
+          type: string
+          nullable: true
+          example: null
+        uploadedAt:
+          type: string
+          format: date-time
+          example: "2026-01-10T09:30:00.000Z"
+        isDeleted:
+          type: boolean
+          example: false
+
+    ExpenseDocumentCreateRequest:
+      type: object
+      required: [expenseId, fileName, filePath]
+      properties:
+        expenseId:
+          type: string
+          example: "1e35e8c6-2d61-4bd2-9a8e-cc1d3e4f0a11"
+        taskId:
+          type: string
+          nullable: true
+          example: "b26f974f-af50-4902-ae19-36408ffef34b"
+        fileName:
+          type: string
+          example: "bill.pdf"
+        filePath:
+          type: string
+          example: "/uploads/bill.pdf"
+        fileSize:
+          type: integer
+          nullable: true
+          example: 123456
+        uploadedById:
+          type: string
+          nullable: true
+          example: "948f22d1-eea9-44dd-ae3a-f16a8f2485dc"
+
+    ExpenseDocumentUpdateRequest:
+      type: object
+      properties:
+        expenseId:
+          type: string
+          description: "Change linked expense (must exist)"
+          example: "1e35e8c6-2d61-4bd2-9a8e-cc1d3e4f0a11"
+        taskId:
+          type: string
+          nullable: true
+          example: "b26f974f-af50-4902-ae19-36408ffef34b"
+        fileName:
+          type: string
+          example: "bill_updated.pdf"
+        filePath:
+          type: string
+          example: "/uploads/bill_updated.pdf"
+        fileSize:
+          type: integer
+          nullable: true
+          example: 234567
+        uploadedById:
+          type: string
+          nullable: true
+          example: "948f22d1-eea9-44dd-ae3a-f16a8f2485dc"
+        updatedById:
+          type: string
+          nullable: true
+          example: null
+        deletedById:
+          type: string
+          nullable: true
+          example: null
+        isDeleted:
+          type: boolean
+          example: false
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "ExpenseDocument deleted (soft)"
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "ExpenseDocument not found"
+
+paths:
+  /api/expense-documents/tenant/{tenantId}:
+    get:
+      summary: Get all expense documents by tenantId
+      tags: [ExpenseDocuments - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Document list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ExpenseDocument"
+        401:
+          description: Unauthenticated
+
+    post:
+      summary: Create expense document under tenantId
+      tags: [ExpenseDocuments - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseDocumentCreateRequest"
+            examples:
+              sample:
+                summary: Create expense document
+                value:
+                  expenseId: "1e35e8c6-2d61-4bd2-9a8e-cc1d3e4f0a11"
+                  taskId: "b26f974f-af50-4902-ae19-36408ffef34b"
+                  fileName: "bill.pdf"
+                  filePath: "/uploads/bill.pdf"
+                  fileSize: 123456
+                  uploadedById: "948f22d1-eea9-44dd-ae3a-f16a8f2485dc"
+      responses:
+        201:
+          description: Created document
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseDocument"
+        400:
+          description: Validation error / FK error
+        401:
+          description: Unauthenticated
+
+  /api/expense-documents/tenant/{tenantId}/expense/{expenseId}:
+    get:
+      summary: Get all expense documents by tenantId and expenseId
+      tags: [ExpenseDocuments - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: expenseId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Document list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ExpenseDocument"
+        401:
+          description: Unauthenticated
+
+  /api/expense-documents/tenant/{tenantId}/{docId}:
+    get:
+      summary: Get expense document by tenantId and docId
+      tags: [ExpenseDocuments - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: docId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Document
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseDocument"
+        401:
+          description: Unauthenticated
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      summary: Update expense document by tenantId and docId
+      tags: [ExpenseDocuments - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: docId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseDocumentUpdateRequest"
+            examples:
+              fullEditSample:
+                summary: Update expense document
+                value:
+                  expenseId: "1e35e8c6-2d61-4bd2-9a8e-cc1d3e4f0a11"
+                  taskId: "b26f974f-af50-4902-ae19-36408ffef34b"
+                  fileName: "bill_updated.pdf"
+                  filePath: "/uploads/bill_updated.pdf"
+                  fileSize: 234567
+                  uploadedById: "948f22d1-eea9-44dd-ae3a-f16a8f2485dc"
+                  isDeleted: false
+      responses:
+        200:
+          description: Updated document
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseDocument"
+        400:
+          description: Validation error / FK error
+        401:
+          description: Unauthenticated
+        404:
+          description: Not found
+
+    delete:
+      summary: Soft delete expense document by tenantId and docId
+      tags: [ExpenseDocuments - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: docId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        401:
+          description: Unauthenticated
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"

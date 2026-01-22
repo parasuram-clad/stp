@@ -1,0 +1,369 @@
+components:
+  schemas:
+    TaskType:
+      type: string
+      enum: [Recurring, OneTime]
+      example: OneTime
+
+    TaskPriority:
+      type: string
+      enum: [Low, Medium, High]
+      example: Medium
+
+    TaskStatus:
+      type: string
+      enum: [Pending, InProgress, Completed, Verified, Cancelled]
+      example: Pending
+
+    Recurrence:
+      type: string
+      enum: [Daily, Weekly, Monthly, Quarterly]
+      example: Weekly
+
+    Task:
+      type: object
+      description: Tenant-scoped task stored in `tasks` table
+      properties:
+        id:
+          type: string
+          example: "c7a0d8f2-8b0e-4d46-9e6f-3e3b2d2dcd12"
+        tenantId:
+          type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        title:
+          type: string
+          example: "Clean inlet screen"
+        description:
+          type: string
+          nullable: true
+          example: "Remove debris and check for clogging"
+        type:
+          $ref: "#/components/schemas/TaskType"
+        priority:
+          $ref: "#/components/schemas/TaskPriority"
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+
+        workflowId:
+          type: string
+          nullable: true
+          example: null
+        currentStepId:
+          type: string
+          nullable: true
+          example: null
+
+        assignedToId:
+          type: string
+          nullable: true
+          example: "3bd2d8a1-0f0b-4f7f-bd3a-7baf7caa12ab"
+        assignedRoleId:
+          type: string
+          nullable: true
+          example: null
+        checklistId:
+          type: string
+          nullable: true
+          example: null
+
+        dueDate:
+          type: string
+          description: Date-only (YYYY-MM-DD)
+          example: "2026-01-10"
+
+        recurrence:
+          $ref: "#/components/schemas/Recurrence"
+          nullable: true
+
+        createdById:
+          type: string
+          nullable: true
+          example: "a0c0d1e2-9a16-4c05-bf1c-7df2e9d5f1bd"
+        updatedById:
+            type: string
+            nullable: true
+            example: "a0c0d1e2-9a16-4c05-bf1c-7df2e9d5f1bd"
+        deletedById:
+            type: string
+            nullable: true
+            example: "a0c0d1e2-9a16-4c05-bf1c-7df2e9d5f1bd"
+
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-10T09:30:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-10T09:30:00.000Z"
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        submissionCount:
+          type: integer
+          example: 0
+        isDeleted:
+          type: boolean
+          example: false
+
+    TaskCreateRequest:
+      type: object
+      required: [title, dueDate]
+      properties:
+        title:
+          type: string
+          example: "Clean inlet screen"
+        description:
+          type: string
+          nullable: true
+          example: "Remove debris and check for clogging"
+        type:
+          $ref: "#/components/schemas/TaskType"
+        priority:
+          $ref: "#/components/schemas/TaskPriority"
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+
+        workflowId:
+          type: string
+          nullable: true
+          example: null
+        currentStepId:
+          type: string
+          nullable: true
+          example: null
+
+        assignedToId:
+          type: string
+          nullable: true
+          example: null
+        assignedRoleId:
+          type: string
+          nullable: true
+          example: null
+        checklistId:
+          type: string
+          nullable: true
+          example: null
+
+        dueDate:
+          type: string
+          description: Date-only (YYYY-MM-DD)
+          example: "2026-01-10"
+        recurrence:
+          $ref: "#/components/schemas/Recurrence"
+          nullable: true
+
+    TaskUpdateRequest:
+      type: object
+      description: Partial update for task
+      properties:
+        title:
+          type: string
+          example: "Clean inlet screen - updated"
+        description:
+          type: string
+          nullable: true
+          example: "Updated notes"
+        type:
+          $ref: "#/components/schemas/TaskType"
+        priority:
+          $ref: "#/components/schemas/TaskPriority"
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+
+        workflowId:
+          type: string
+          nullable: true
+        currentStepId:
+          type: string
+          nullable: true
+
+        assignedToId:
+          type: string
+          nullable: true
+        assignedRoleId:
+          type: string
+          nullable: true
+        checklistId:
+          type: string
+          nullable: true
+
+        dueDate:
+          type: string
+          description: Date-only (YYYY-MM-DD)
+          example: "2026-01-12"
+        recurrence:
+          $ref: "#/components/schemas/Recurrence"
+          nullable: true
+
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-01-10T12:00:00.000Z"
+
+        isDeleted:
+          type: boolean
+          example: false
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Task deleted (soft)"
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Task not found"
+
+paths:
+  /api/tasks/tenant/{tenantId}:
+    get:
+      summary: Get all tasks by tenantId
+      tags: [Tasks - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+      responses:
+        200:
+          description: Task list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+        401:
+          description: Unauthenticated
+
+    post:
+      summary: Create task under tenantId
+      tags: [Tasks - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCreateRequest"
+      responses:
+        201:
+          description: Created task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        400:
+          description: Validation error
+        401:
+          description: Unauthenticated
+
+  /api/tasks/tenant/{tenantId}/{taskId}:
+    get:
+      summary: Get task by tenantId and taskId
+      tags: [Tasks - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: taskId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        401:
+          description: Unauthenticated
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      summary: Update task by tenantId and taskId
+      tags: [Tasks - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: taskId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskUpdateRequest"
+      responses:
+        200:
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        400:
+          description: Validation error
+        401:
+          description: Unauthenticated
+        404:
+          description: Not found
+
+    delete:
+      summary: Soft delete task by tenantId and taskId
+      tags: [Tasks - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: taskId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        401:
+          description: Unauthenticated
+        404:
+          description: Not found

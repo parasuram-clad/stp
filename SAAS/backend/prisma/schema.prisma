@@ -1,0 +1,1293 @@
+// ============================================
+// SaaS Multi-Tenant Prisma Schema (PostgreSQL)
+// Optimized for STP Operations & Maintenance
+// ============================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  //url      = env("DATABASE_URL")
+}
+
+// --------------------------------------------
+// Common Enums
+// --------------------------------------------
+enum TenantStatus {
+  Active
+  Suspended
+  Cancelled
+}
+
+enum MembershipStatus {
+  Active
+  Invited
+  Disabled
+}
+
+enum RevenueStatus {
+  Draft
+  Submitted
+  Approved
+  Rejected
+}
+
+enum PermissionAction {
+  READ
+  CREATE
+  UPDATE
+  DELETE
+  APPROVE
+  REJECT
+  EXPORT
+  CONFIGURE
+  RESUBMIT
+}
+
+enum RoleScope {
+  PLATFORM
+  TENANT
+}
+
+enum PermissionScope {
+  OWN        // only own records
+  ORG        // within tenant
+  ALL        // cross-tenant (normally only SuperAdmin)
+}
+
+enum SubscriptionStatus {
+  Trialing
+  Active
+  PastDue
+  Cancelled
+}
+
+enum TaskType {
+  Recurring
+  OneTime
+}
+
+enum TaskPriority {
+  Low
+  Medium
+  High
+}
+
+enum TaskStatus {
+  Pending
+  InProgress
+  Completed
+  Verified
+  Cancelled
+  // Specific approval states are now handled by WorkflowStep
+}
+
+enum Recurrence {
+  Daily
+  Weekly
+  Monthly
+  Quarterly
+}
+
+enum ExpenseStatus {
+  Pending
+  Approved
+  Rejected
+}
+
+enum AttendanceStatus {
+  Present
+  Absent
+  Late
+  HalfDay
+  OnLeave
+}
+
+enum ScadaStatus {
+  Connected
+  Disconnected
+  Error
+}
+
+enum NotificationType {
+  TaskAssigned
+  TaskOverdue
+  TaskStatusChanged     // Generic status change
+  TaskApprovalRequested // Replaces SubmittedForApproval
+  TaskApproved          // Replaces specific ApprovedBy...
+  TaskRejected          // Replaces specific RejectedBy...
+  ExpenseApproved
+  ExpenseRejected
+  ChecklistCompleted
+  SystemAlert
+}
+
+enum ReportType {
+  TaskDetailed
+  TaskSummary
+  ExpenseSummary
+  AttendanceSummary
+}
+
+enum ReportVisibility {
+  PRIVATE   // only creator
+  TENANT    // visible to tenant users with permission
+}
+
+enum ExportFormat {
+  EXCEL
+  PDF
+}
+
+// --------------------------------------------
+// PLATFORM (SuperAdmin + Platform Admins + Platform RBAC)
+// --------------------------------------------
+
+enum PlatformPermissionAction {
+  READ
+  CREATE
+  UPDATE
+  DELETE
+  CONFIGURE
+}
+
+enum PlatformModuleKey {
+  TENANTS
+  PLANS
+  FEATURES
+  MODULES
+  PLATFORM_USERS
+  SETTINGS
+  REPORTS
+  AUDIT
+}
+
+model PlatformRole {
+  id        String   @id @default(uuid())
+  key       String   @unique // SUPER_ADMIN, PLATFORM_ADMIN, SUPPORT_ADMIN, etc
+  name      String
+  description String?
+  isSystem  Boolean  @default(false)
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users       PlatformUser[]
+  permissions PlatformRolePermission[]
+
+  @@map("platform_roles")
+}
+
+model PlatformPermission {
+  id        String                  @id @default(uuid())
+  moduleKey PlatformModuleKey
+  action    PlatformPermissionAction
+  name      String                  // e.g. "TENANTS:CREATE"
+  isDeleted Boolean                 @default(false)
+  createdAt DateTime                @default(now())
+
+  roles PlatformRolePermission[]
+
+  @@unique([moduleKey, action])
+  @@index([moduleKey])
+  @@map("platform_permissions")
+}
+
+model PlatformRolePermission {
+  id           String  @id @default(uuid())
+  roleId       String
+  permissionId String
+  allowed      Boolean @default(true)
+  isDeleted    Boolean @default(false)
+
+  role       PlatformRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission PlatformPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+  @@map("platform_role_permissions")
+}
+
+model PlatformUser {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  password  String
+  roleId    String
+
+  isActive  Boolean  @default(true)
+  resetRequired Boolean @default(false)
+  isDeleted Boolean  @default(false)
+
+  createdById String?
+  createdBy   PlatformUser? @relation("PlatformUserCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAdmins PlatformUser[] @relation("PlatformUserCreator")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  role PlatformRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@index([roleId])
+  @@index([isActive])
+  @@map("platform_users")
+}
+
+// --------------------------------------------
+// SaaS Core: Tenant + Plans
+// --------------------------------------------
+
+model Tenant {
+  id          String       @id @default(uuid())
+  name        String
+  code        String       @unique // short code for onboarding / URLs
+  status      TenantStatus @default(Active)
+  isDeleted   Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // Relations
+  memberships     Membership[]
+  roles           Role[]
+  modules         TenantModule[]         // module enable/disable per tenant
+  features        TenantFeature[]        // feature flags per tenant
+  subscriptions   Subscription[]
+  domains         TenantDomain[]
+  users           User[]
+  checklists      ChecklistTemplate[]
+  checklistItems  ChecklistItem[]
+  tasks           Task[]
+  progress        TaskChecklistProgress[]
+  assignments     ChecklistEmployeeAssignment[]
+  attachments     TaskAttachment[]
+  expenses        Expense[]
+  expenseDocs     ExpenseDocument[]
+  attendance      AttendanceRecord[]
+  notifications   Notification[]
+  notifStatus     NotificationReadStatus[]
+  scadaConfig     ScadaIntegrationConfig?
+  scadaData       ScadaDataPoint[]
+  refreshTokens   RefreshToken[]
+  reports         ReportDefinition[]
+  reportExports   ReportExport[]
+  rolePermissions RolePermission[]
+  workflows       Workflow[]
+  taskHistory     TaskHistory[]
+  categories      Category[]
+  revenues        Revenue[]
+  
+  dailyLogs       DailyLog[]
+  taskRecurrences TaskRecurrence[]
+  
+  @@index([status])
+  @@map("tenants")
+}
+
+model TenantDomain {
+  id        String   @id @default(uuid())
+  tenantId  String
+  domain    String   @unique // optional: company.com for SSO/email restriction
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("tenant_domains")
+}
+
+model Plan {
+  id         String  @id @default(uuid())
+  name       String  @unique
+  priceCents Int
+  currency   String  @default("INR")
+  interval   String  // monthly/yearly
+  isActive   Boolean @default(true)
+  isDeleted  Boolean @default(false)
+  createdAt  DateTime @default(now())
+
+  features      PlanFeature[]
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model Feature {
+  id          String   @id @default(uuid())
+  key         String   @unique // e.g. "EXPORT_EXCEL", "EXPORT_PDF", "SCADA_MODULE"
+  name        String
+  description String?
+  isDeleted   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  plans   PlanFeature[]
+  tenants TenantFeature[]
+
+  @@map("features")
+}
+
+model PlanFeature {
+  id        String @id @default(uuid())
+  planId    String
+  featureId String
+  enabled   Boolean @default(true)
+  isDeleted Boolean @default(false)
+
+  plan    Plan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  feature Feature @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, featureId])
+  @@map("plan_features")
+}
+
+model Subscription {
+  id         String             @id @default(uuid())
+  tenantId   String
+  planId     String
+  status     SubscriptionStatus @default(Trialing)
+  startAt    DateTime           @default(now())
+  endAt      DateTime?
+  trialEndAt DateTime?
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+  isDeleted  Boolean            @default(false)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, status])
+  @@map("subscriptions")
+}
+
+model TenantFeature {
+  id        String  @id @default(uuid())
+  tenantId  String
+  featureId String
+  enabled   Boolean @default(true)
+  isDeleted Boolean @default(false)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  feature Feature @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, featureId])
+  @@map("tenant_features")
+}
+
+// --------------------------------------------
+// Modules (Dashboard/Tasks/Checklists/Attendance/Reports/SCADA/UserMgmt)
+// --------------------------------------------
+
+model Module {
+  id        String @id @default(uuid())
+  key       String @unique // e.g. "TASKS", "CHECKLISTS", "ATTENDANCE"
+  name      String
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  tenants     TenantModule[]
+  permissions Permission[] // permissions can be grouped by module
+
+  @@map("modules")
+}
+
+model TenantModule {
+  id        String @id @default(uuid())
+  tenantId  String
+  moduleId  String
+  enabled   Boolean @default(true)
+  isDeleted Boolean @default(false)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, moduleId])
+  @@map("tenant_modules")
+}
+
+// --------------------------------------------
+// Tenant Users, Memberships, Roles, Permissions
+// --------------------------------------------
+
+model User {
+  id            String   @id @default(uuid())
+  tenantId      String
+  roleId        String   @default("0")
+  name          String
+  email         String
+  password      String
+  biometricId   String?
+  contactNo     String?
+  isActive      Boolean  @default(true)
+  resetRequired Boolean  @default(false)
+  otp           String?
+  otpExpires    DateTime?
+  isDeleted     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  updatedById   String?
+  deletedById   String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  updatedBy User? @relation("UserUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy User? @relation("UserDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+
+  memberships Membership[] // Link between User and Role within a Tenant
+  updatedUsers User[] @relation("UserUpdatedBy")
+  deletedUsers User[] @relation("UserDeletedBy")
+  rolesUpdated Role[] @relation("RoleUpdatedBy")
+  rolesDeleted Role[] @relation("RoleDeletedBy")
+  categoriesUpdated Category[] @relation("CategoryUpdatedBy")
+  categoriesDeleted Category[] @relation("CategoryDeletedBy")
+
+  // Relations (tenant-scoped)
+  createdTasks  Task[] @relation("TaskCreator")
+  assignedTasks Task[] @relation("TaskAssignee")
+  expensesUpdated Expense[] @relation("ExpenseUpdatedBy")
+  expensesDeleted Expense[] @relation("ExpenseDeletedBy")
+  expenseDocumentsUpdated ExpenseDocument[] @relation("ExpenseDocumentUpdatedBy")
+  expenseDocumentsDeleted ExpenseDocument[] @relation("ExpenseDocumentDeletedBy")
+  
+  taskHistory   TaskHistory[]
+  requestedExpenses      Expense[] @relation("ExpenseRequester")
+  approvedExpenses       Expense[] @relation("ExpenseApprover")
+  attendanceRecords      AttendanceRecord[]
+  notifications          Notification[]
+  refreshTokens          RefreshToken[]
+  taskChecklistProgress  TaskChecklistProgress[]
+  taskAttachments        TaskAttachment[]
+  notificationReadStatus NotificationReadStatus[] @relation("NotificationReadStatus")
+  checklistAssignments   ChecklistEmployeeAssignment[]
+  createdReports         ReportDefinition[]
+  requestedReports       ReportExport[]
+  categoriesCreated      Category[]
+  checklistItemsCreated  ChecklistItem[] @relation("ChecklistItemCreatedBy")
+  checklistItemsUpdated  ChecklistItem[] @relation("ChecklistItemUpdatedBy")
+  checklistItemsDeleted  ChecklistItem[] @relation("ChecklistItemDeletedBy")
+  expenseDocumentsUploaded ExpenseDocument[] @relation("ExpenseDocumentUploadedBy")
+  checklistTemplatesCreated ChecklistTemplate[] @relation("ChecklistTemplateCreatedBy")
+  checklistTemplatesUpdated ChecklistTemplate[] @relation("ChecklistTemplateUpdatedBy")
+  checklistTemplatesDeleted ChecklistTemplate[] @relation("ChecklistTemplateDeletedBy")
+
+  revenuesCreated Revenue[] @relation("RevenueCreatedBy")
+  revenuesUpdated Revenue[] @relation("RevenueUpdatedBy")
+  revenuesDeleted Revenue[] @relation("RevenueDeletedBy")
+  revenuesSubmitted Revenue[] @relation("RevenueSubmittedTo")
+
+  tasksUpdated          Task[] @relation("TaskUpdatedBy")
+  tasksDeleted          Task[] @relation("TaskDeletedBy")
+  taskHistoryUpdated    TaskHistory[] @relation("TaskHistoryUpdatedBy")
+  taskHistoryDeleted    TaskHistory[] @relation("TaskHistoryDeletedBy")
+
+  // Daily Log Relations
+  dailyLogsCreated      DailyLog[] @relation("DailyLogCreatedBy")
+  dailyLogsUpdated      DailyLog[] @relation("DailyLogUpdatedBy")
+  dailyLogsDeleted      DailyLog[] @relation("DailyLogDeletedBy")
+
+  // Task Recurrence Relations
+  taskRecurrencesCompleted TaskRecurrence[] @relation("TaskRecurrenceCompletedBy")
+  taskRecurrencesUpdated   TaskRecurrence[] @relation("TaskRecurrenceUpdatedBy")
+  taskRecurrencesDeleted   TaskRecurrence[] @relation("TaskRecurrenceDeletedBy")
+
+  @@unique([tenantId, email])
+  @@unique([tenantId, biometricId])
+  @@index([tenantId])
+  @@index([tenantId, email])
+  @@map("users")
+}
+
+model Membership {
+  id        String           @id @default(uuid())
+  tenantId  String
+  userId    String
+  roleId    String
+  status    MembershipStatus @default(Active)
+  isDeleted Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, userId])
+  @@index([tenantId, roleId])
+  @@map("memberships")
+}
+
+model Role {
+  id           String    @id @default(uuid())
+
+  // platform vs tenant
+  scope        RoleScope @default(TENANT)
+
+  // nullable: PLATFORM roles have no tenant
+  tenantId     String?
+
+  key          String
+  name         String
+  description  String?
+  level        Int       @default(1)
+  parentRoleId String?
+
+  // seeded/system roles protection
+  isSystem     Boolean   @default(false)
+
+  // soft delete
+  isDeleted    Boolean   @default(false)
+  deletedAt    DateTime?
+
+  // audit (optional)
+  createdById  String?
+  updatedById  String?
+  deletedById  String?
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  updatedBy User? @relation("RoleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy User? @relation("RoleDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  parent   Role?  @relation("RoleHierarchy", fields: [parentRoleId], references: [id], onDelete: SetNull)
+  children Role[] @relation("RoleHierarchy")
+
+  // tenant-side relations (enforce scope=TENANT in app/service layer)
+  memberships     Membership[]
+  rolePermissions RolePermission[]
+  tasks           Task[]
+  requiredInSteps WorkflowStep[]
+
+
+  // Tenant role unique per tenant
+  @@unique([tenantId, key])
+
+  // Platform role unique globally (removed incorrect unique constraint on scope+key which prevented multi-tenant role keys)
+
+  @@index([scope, tenantId])
+
+  @@index([tenantId, level])
+  @@index([scope, key])
+
+  @@map("roles")
+}
+
+model Permission {
+  id        String           @id @default(uuid())
+  moduleId  String
+  action    PermissionAction
+  name      String           // e.g. "TASKS:READ"
+  isDeleted Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  roles  RolePermission[]
+
+  @@unique([moduleId, action])
+  @@index([moduleId])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String @id @default(uuid())
+  tenantId     String
+  roleId       String
+  permissionId String
+  allowed      Boolean @default(true)
+  scope        PermissionScope @default(OWN)
+  isDeleted    Boolean @default(false)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, roleId, permissionId])
+  @@index([tenantId, roleId])
+  @@map("role_permissions")
+}
+
+// --------------------------------------------
+// Business Models (Tenant-scoped)
+// --------------------------------------------
+
+model Category{
+  id          String   @id @default(uuid())
+  tenantId    String
+  key         String
+  categoryName String
+  createdById String?
+  createdAt   DateTime @default(now())
+  isDeleted   Boolean  @default(false)
+  updatedById String?
+  deletedById String?
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User? @relation("CategoryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy User? @relation("CategoryDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  templates  ChecklistTemplate[]
+
+  @@unique([tenantId, key])
+  @@index([tenantId])
+  @@map("categories")
+}
+
+model ChecklistTemplate {
+  id           String   @id @default(uuid())
+  tenantId      String
+  templateName  String
+  description   String?
+  categoryId    String?
+
+  createdById   String?
+  updatedById   String?
+  deletedById   String?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  isDeleted     Boolean  @default(false)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  createdBy User? @relation("ChecklistTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User? @relation("ChecklistTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy User? @relation("ChecklistTemplateDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  items    ChecklistItem[]
+  tasks    Task[]
+  expenses Expense[]
+
+  @@index([tenantId, categoryId])
+  @@index([tenantId, createdById])
+  @@index([tenantId, updatedById])
+  @@index([tenantId, deletedById])
+  @@map("checklist_templates")
+}
+
+model ChecklistItem {
+  id                  String   @id @default(uuid())
+  tenantId             String
+  checklistTemplateId  String
+  text                String
+  isRequired           Boolean  @default(false)
+  displayOrder         Int      @default(0)
+  time                 DateTime?   // ⏰ When this item should be checked
+  location             String?
+
+  createdById          String?
+  updatedById          String?
+  deletedById          String?
+
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  isDeleted            Boolean  @default(false)
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  checklist ChecklistTemplate @relation(fields: [checklistTemplateId], references: [id], onDelete: Cascade)
+
+  createdBy User? @relation("ChecklistItemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User? @relation("ChecklistItemUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy User? @relation("ChecklistItemDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  progress  TaskChecklistProgress[]
+  expenses  Expense[]
+
+  @@index([tenantId, checklistTemplateId])
+  @@index([tenantId, createdById])
+  @@index([tenantId, updatedById])
+  @@index([tenantId, deletedById])
+  @@map("checklist_items")
+}
+
+model Task {
+  id              String       @id @default(uuid())
+  tenantId        String
+  title           String
+  description     String?
+  type            TaskType
+  priority        TaskPriority
+  status          TaskStatus   @default(Pending)
+
+  workflowId    String?
+  currentStepId String?
+
+  assignedToId   String?
+  assignedRoleId String?
+  checklistId    String?
+  dueDate        DateTime     @db.Date
+  recurrence     Recurrence?
+  createdById    String?
+  createdAt      DateTime     @default(now())
+  completedAt    DateTime?
+  isDeleted      Boolean      @default(false)
+  updatedAt      DateTime     @updatedAt
+  recurrenceCount Int?
+  recurrenceTime  DateTime?
+  completedTime   DateTime?
+  location        String?
+  deletedBy       String?
+  updatedById     String?
+  deletedById     String?
+
+  submissionCount Int @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  expenseDocuments ExpenseDocument[]
+
+  workflow    Workflow?     @relation(fields: [workflowId], references: [id], onDelete: SetNull)
+  currentStep WorkflowStep? @relation(fields: [currentStepId], references: [id], onDelete: SetNull)
+
+  assignedTo   User? @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  assignedRole Role? @relation(fields: [assignedRoleId], references: [id], onDelete: SetNull)
+  createdBy    User? @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy    User? @relation("TaskUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedUser  User? @relation("TaskDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  history TaskHistory[]
+
+  checklist              ChecklistTemplate? @relation(fields: [checklistId], references: [id], onDelete: SetNull)
+  checklistProgress      TaskChecklistProgress[]
+  expenses               Expense[]
+  attachments            TaskAttachment[]
+  notificationReadStatus NotificationReadStatus[] @relation("NotificationReadStatus")
+  recurrences            TaskRecurrence[]  // Individual recurrence instances
+
+  @@index([tenantId, status])
+  @@index([tenantId, dueDate])
+  @@index([tenantId, priority])
+  @@index([tenantId, assignedToId])
+  @@index([tenantId, assignedRoleId])
+  @@map("tasks")
+}
+
+// --------------------------------------------
+// Task Recurrence Instances
+// --------------------------------------------
+// Stores individual scheduled instances for recurring tasks
+// Each record represents one occurrence of a recurring task
+model TaskRecurrence {
+  id               String    @id @default(uuid())
+  tenantId         String
+  taskId           String
+  
+  // Recurrence tracking
+  recurrenceNumber Int       // 1, 2, 3, etc. (which occurrence this is)
+  scheduledDate    DateTime  @db.Date // Date when this instance should occur
+  scheduledTime    DateTime  @db.Time // Time when this instance should occur
+  
+  // Completion tracking
+  isCompleted      Boolean   @default(false)
+  completedAt      DateTime? // Actual completion time (system datetime when marked complete)
+  completedById    String?
+  
+  // Metadata
+  notes            String?   // Optional notes for this specific instance
+  isDeleted        Boolean   @default(false)
+  
+  // Audit fields
+  updatedById      String?
+  deletedById      String?
+  
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  // Relations
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  task        Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  completedBy User?  @relation("TaskRecurrenceCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  updatedBy   User?  @relation("TaskRecurrenceUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy   User?  @relation("TaskRecurrenceDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@unique([taskId, recurrenceNumber])
+  @@index([tenantId, taskId])
+  @@index([tenantId, scheduledDate])
+  @@index([tenantId, isCompleted])
+  @@map("task_recurrences")
+}
+
+
+// --------------------------------------------
+// Sludge Revenue
+// --------------------------------------------
+
+model Revenue {
+  id          String @id @default(uuid())
+  tenantId    String
+
+  date        DateTime
+  title       String
+  description String?
+
+  quantity    Float
+  unit        String
+  rate        Float
+  amount      Float
+
+  status      RevenueStatus @default(Draft)
+  submittedToId String?
+  submittedTo   User?   @relation("RevenueSubmittedTo", fields: [submittedToId], references: [id], onDelete: SetNull)
+  isDeleted   Boolean @default(false)
+
+  createdById String?
+  updatedById String?
+  deletedById String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("RevenueCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User?  @relation("RevenueUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy User?  @relation("RevenueDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, date])
+  @@index([tenantId, status])
+  @@map("revenues")
+}
+
+// --------------------------------------------
+// Dynamic Workflows
+// --------------------------------------------
+
+model Workflow {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  module      String   @default("TASKS")
+  description String?
+  isActive    Boolean  @default(true)
+  isDeleted   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  steps  WorkflowStep[]
+  tasks  Task[]
+
+  @@map("workflows")
+}
+
+model WorkflowStep {
+  id             String   @id @default(uuid())
+  workflowId     String
+  name           String
+  order          Int
+  requiredRoleId String?
+  actionType     String
+  isFinal        Boolean  @default(false)
+  isDeleted      Boolean  @default(false)
+
+  workflow     Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  requiredRole Role?    @relation(fields: [requiredRoleId], references: [id], onDelete: SetNull)
+
+  currentTasks Task[]
+  history      TaskHistory[]
+
+  @@map("workflow_steps")
+}
+
+model TaskHistory {
+  id        String   @id @default(uuid())
+  tenantId  String
+  taskId    String
+  stepId    String?
+  action    String
+  actorId   String
+  comment   String?
+  timestamp DateTime @default(now())
+  isDeleted Boolean  @default(false)
+  updatedById String?
+  deletedById String?
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  task   Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  step   WorkflowStep? @relation(fields: [stepId], references: [id], onDelete: SetNull)
+  actor  User          @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  updatedBy User?      @relation("TaskHistoryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy User?      @relation("TaskHistoryDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, taskId])
+  @@map("task_history")
+}
+
+model TaskChecklistProgress {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  taskId             String
+  checklistItemId    String
+  completed          Boolean  @default(false)
+  completedById      String?
+  completedAt        DateTime?
+  expenseAmount      Decimal? @default(0) @db.Decimal(10, 2)
+  expenseDescription String?
+  isDeleted          Boolean  @default(false)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  task          Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  checklistItem ChecklistItem @relation(fields: [checklistItemId], references: [id], onDelete: Cascade)
+  completedBy   User?         @relation(fields: [completedById], references: [id], onDelete: SetNull)
+
+  assignedEmployees ChecklistEmployeeAssignment[]
+
+  @@unique([tenantId, taskId, checklistItemId])
+  @@index([tenantId, taskId])
+  @@map("task_checklist_progress")
+}
+
+model ChecklistEmployeeAssignment {
+  id                      String @id @default(uuid())
+  tenantId                String
+  taskChecklistProgressId String
+  userId                  String
+  isDeleted               Boolean @default(false)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  taskChecklistProgress TaskChecklistProgress @relation(fields: [taskChecklistProgressId], references: [id], onDelete: Cascade)
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, taskChecklistProgressId, userId])
+  @@map("checklist_employee_assignments")
+}
+
+model TaskAttachment {
+  id           String   @id @default(uuid())
+  tenantId     String
+  taskId       String
+  fileName     String
+  filePath     String
+  fileSize     Int?
+  uploadedById String?
+  isDeleted    Boolean  @default(false)
+  uploadedAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  task       Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, taskId])
+  @@map("task_attachments")
+}
+
+model Expense {
+  id              String        @id @default(uuid())
+  tenantId        String
+  description     String
+  taskId          String?
+
+  checklistId     String?
+  checklistItemId String?
+
+  amount          Decimal       @db.Decimal(10, 2)
+  status          ExpenseStatus @default(Pending)
+  requestedById   String?
+  requestedAt     DateTime      @default(now())
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  isDeleted       Boolean       @default(false)
+  updatedById     String?
+  deletedById     String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  task        Task? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  checklist     ChecklistTemplate? @relation(fields: [checklistId], references: [id], onDelete: SetNull)
+  checklistItem ChecklistItem?     @relation(fields: [checklistItemId], references: [id], onDelete: SetNull)
+  updatedBy User? @relation("ExpenseUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy User? @relation("ExpenseDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  
+  requestedBy User? @relation("ExpenseRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  approvedBy  User? @relation("ExpenseApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  documents   ExpenseDocument[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, taskId])
+
+  @@index([tenantId, checklistId])
+  @@index([tenantId, checklistItemId])
+
+  @@map("expenses")
+}
+
+model ExpenseDocument {
+  id           String   @id @default(uuid())
+  tenantId     String
+  expenseId    String
+  taskId       String?
+
+  fileName     String
+  filePath     String
+  fileSize     Int?
+
+  uploadedById String?
+  updatedById  String?
+  deletedById  String?
+
+  isDeleted    Boolean  @default(false)
+  uploadedAt   DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  task    Task?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  uploadedBy User? @relation("ExpenseDocumentUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  updatedBy  User? @relation("ExpenseDocumentUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy  User? @relation("ExpenseDocumentDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, expenseId])
+  @@index([tenantId, taskId])
+  @@index([tenantId, uploadedById])
+  @@index([tenantId, updatedById])
+  @@index([tenantId, deletedById])
+  @@map("expense_documents")
+}
+
+model AttendanceRecord {
+  id        String           @id @default(uuid())
+  tenantId  String
+  userId    String
+  date      DateTime         @db.Date
+  checkIn   DateTime?
+  checkOut  DateTime?
+  status    AttendanceStatus
+  location  String?
+  deviceId  String?
+  workHours Decimal?         @db.Decimal(4, 2)
+  notes     String?
+  isDeleted Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, date])
+  @@index([tenantId, date])
+  @@map("attendance_records")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  tenantId  String
+  type      NotificationType
+  title     String
+  message   String
+  userId    String
+  isRead    Boolean          @default(false)
+  isDeleted Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+  @@map("notifications")
+}
+
+model NotificationReadStatus {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String   @map("user_id")
+  taskId    String   @map("task_id")
+  isRead    Boolean  @default(false) @map("is_read")
+  isDeleted Boolean  @default(false) @map("is_deleted")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user User @relation("NotificationReadStatus", fields: [userId], references: [id], onDelete: Cascade)
+  task Task @relation("NotificationReadStatus", fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, taskId])
+  @@index([tenantId, userId])
+  @@map("notification_read_status")
+}
+
+model ScadaIntegrationConfig {
+  id            String      @id @default(uuid())
+  tenantId      String
+  lastSync      DateTime?
+  syncFrequency String?
+  status        ScadaStatus @default(Connected)
+  isDeleted     Boolean     @default(false)
+  updatedAt     DateTime    @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId])
+  @@map("scada_integration_config")
+}
+
+model ScadaDataPoint {
+  id        String   @id @default(uuid())
+  tenantId  String
+  parameter String
+  value     String
+  unit      String?
+  timestamp DateTime @default(now())
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, parameter])
+  @@index([tenantId, timestamp])
+  @@map("scada_data_points")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+  @@map("refresh_tokens")
+}
+
+model ReportDefinition {
+  id         String           @id @default(uuid())
+  tenantId   String
+  name       String
+  type       ReportType
+  visibility ReportVisibility @default(PRIVATE)
+
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  isDeleted   Boolean  @default(false)
+
+  config Json
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  exports ReportExport[]
+
+  @@index([tenantId, type])
+  @@index([tenantId, visibility])
+  @@map("report_definitions")
+}
+
+model ReportExport {
+  id            String       @id @default(uuid())
+  tenantId      String
+  reportId      String?
+  type          ReportType
+  format        ExportFormat
+  scope         PermissionScope @default(ORG)
+  requestedById String?
+  requestedAt   DateTime @default(now())
+  isDeleted     Boolean  @default(false)
+
+  params Json
+
+  fileName String?
+  filePath String?
+  fileSize Int?
+
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  report       ReportDefinition? @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  requestedBy  User?             @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, type, format])
+  @@index([tenantId, requestedById])
+  @@map("report_exports")
+}
+
+
+// --------------------------------------------
+// Daily Operations / Meter Readings
+// --------------------------------------------
+
+model DailyLog {
+  id          String   @id @default(uuid())
+  tenantId    String
+  date        DateTime @db.Date
+
+  // Relations
+  flowReadings   FlowReading[]
+  powerReadings  PowerReading[]
+  loadReadings   LoadReading[]
+
+  createdById String?
+  updatedById String?
+  deletedById String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  isDeleted   Boolean  @default(false)
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("DailyLogCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User?  @relation("DailyLogUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy User?  @relation("DailyLogDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, date])
+  @@map("daily_logs")
+}
+
+model FlowReading {
+  id            String   @id @default(uuid())
+  dailyLogId    String
+
+  description   String   // "Pallavaram", "Velachery", "Ullagaram", "Ultrasonic Flow Meter"
+  initialReading Float
+  finalReading  Float
+  quantity      Float    // "ML"
+  category      String?  // "INLET", "OUTLET", "FLOW_METER" - to distinguish sections if needed
+
+  dailyLog DailyLog @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+
+  @@index([dailyLogId])
+  @@map("flow_readings")
+}
+
+model PowerReading {
+  id             String   @id @default(uuid())
+  dailyLogId     String
+
+  description    String   // "E.B", "D.G"
+  hoursRun       Decimal? @db.Decimal(5, 2) // "Hrs"
+  initialReading Decimal? @db.Decimal(10, 2)
+  finalReading   Decimal? @db.Decimal(10, 2)
+  units          Decimal  @db.Decimal(10, 2) // "Units"
+  powerFactor    Decimal? @db.Decimal(4, 3)  // "Power Factor" - e.g. 0.94
+
+  dailyLog DailyLog @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+
+  @@index([dailyLogId])
+  @@map("power_readings")
+}
+
+model LoadReading {
+  id          String   @id @default(uuid())
+  dailyLogId  String
+
+  description String   // "TNRDC (24 KL)"
+  value       Decimal  @db.Decimal(10, 2) // "0"
+  unit        String?  // "Loads"
+
+  dailyLog DailyLog @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+
+  @@index([dailyLogId])
+  @@map("load_readings")
+}

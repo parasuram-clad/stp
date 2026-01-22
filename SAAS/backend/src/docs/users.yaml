@@ -1,0 +1,526 @@
+# SAAS\backend\src\docs\users.yaml
+
+components:
+  schemas:
+    TenantUser:
+      type: object
+      description: Tenant-scoped user stored in `users` table (tenantId required)
+      properties:
+        id:
+          type: string
+          description: User UUID
+          example: "3bd2d8a1-0f0b-4f7f-bd3a-7baf7caa12ab"
+        tenantId:
+          type: string
+          description: Tenant UUID
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        name:
+          type: string
+          example: "Plant Operator"
+        email:
+          type: string
+          example: "operator@ntc.com"
+        contactNo:
+          type: string
+          nullable: true
+          example: "9000011111"
+        biometricId:
+          type: string
+          nullable: true
+          example: "BIO-101"
+        isActive:
+          type: boolean
+          example: true
+        resetRequired:
+          type: boolean
+          example: true
+        isDeleted:
+          type: boolean
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+        updatedById:
+          type: string
+          nullable: true
+          description: User UUID who last updated this user
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        deletedById:
+          type: string
+          nullable: true
+          description: User UUID who soft-deleted this user
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        roleId:
+          type: string
+          description: Role UUID
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+
+    PlatformUser:
+      type: object
+      description: Platform user stored in `platform_users` table (not tenant scoped)
+      properties:
+        id:
+          type: string
+          description: Platform user UUID
+          example: "5e9e7c3d-6d4a-4f0b-86f6-2b9dd7c6a2b1"
+        name:
+          type: string
+          example: "Platform Admin"
+        email:
+          type: string
+          example: "platform.admin@saas.com"
+        isActive:
+          type: boolean
+          example: true
+        resetRequired:
+          type: boolean
+          example: true
+        isDeleted:
+          type: boolean
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+        roleId:
+          type: string
+          description: Role UUID
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+
+    TenantUserCreateRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          example: "Plant Operator"
+        email:
+          type: string
+          example: "operator@ntc.com"
+        password:
+          type: string
+          example: "Temp@1234"
+        contactNo:
+          type: string
+          example: "9000011111"
+        biometricId:
+          type: string
+          example: "BIO-101"
+        isActive:
+          type: boolean
+          example: true
+        roleId:
+          type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+
+    TenantUserUpdateRequest:
+      type: object
+      description: Partial update for tenant user
+      properties:
+        name:
+          type: string
+          example: "Plant Operator - Shift A"
+        email:
+          type: string
+          example: "operator@ntc.com"
+        password:
+          type: string
+          example: "NewPass@1234"
+        contactNo:
+          type: string
+          example: "9000011111"
+        biometricId:
+          type: string
+          example: "BIO-102"
+        isActive:
+          type: boolean
+          example: true
+        resetRequired:
+          type: boolean
+          example: false
+        roleId:
+          type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+
+    PlatformUserCreateRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          example: "Platform Admin"
+        email:
+          type: string
+          example: "platform.admin@saas.com"
+        password:
+          type: string
+          example: "Temp@1234"
+        isActive:
+          type: boolean
+          example: true
+        roleId:
+          type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+
+    PlatformUserUpdateRequest:
+      type: object
+      description: Partial update for platform user
+      properties:
+        name:
+          type: string
+          example: "Platform Admin - Updated"
+        email:
+          type: string
+          example: "platform.admin@saas.com"
+        password:
+          type: string
+          example: "NewPass@1234"
+        isActive:
+          type: boolean
+          example: true
+        resetRequired:
+          type: boolean
+          example: false
+        roleId:
+          type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "User deleted (soft)"
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "User not found"
+
+paths:
+  # ==========================
+  # TENANT USERS (users table)
+  # ==========================
+
+  /api/users/tenant/{tenantId}:
+    get:
+      summary: Get all tenant users by tenantId
+      tags: [Users - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+      responses:
+        200:
+          description: Tenant users list (empty array if none)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TenantUser"
+        401:
+          description: Unauthenticated
+
+    post:
+      summary: Create tenant user under tenantId
+      tags: [Users - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantUserCreateRequest"
+      responses:
+        201:
+          description: Created tenant user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantUser"
+        400:
+          description: Validation error
+        401:
+          description: Unauthenticated
+        409:
+          description: Duplicate email/biometricId
+
+  /api/users/tenant/{tenantId}/{userId}:
+    get:
+      summary: Get tenant user by userId within tenantId
+      tags: [Users - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+          example: "3bd2d8a1-0f0b-4f7f-bd3a-7baf7caa12ab"
+      responses:
+        200:
+          description: Tenant user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantUser"
+        401:
+          description: Unauthenticated
+        404:
+          description: Tenant user not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      summary: Update tenant user under tenantId
+      tags: [Users - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+          example: "3bd2d8a1-0f0b-4f7f-bd3a-7baf7caa12ab"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantUserUpdateRequest"
+      responses:
+        200:
+          description: Updated tenant user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantUser"
+        400:
+          description: Validation error
+        401:
+          description: Unauthenticated
+        404:
+          description: Tenant user not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        409:
+          description: Duplicate email/biometricId
+
+    delete:
+      summary: Soft delete tenant user under tenantId
+      tags: [Users - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+          example: "3bd2d8a1-0f0b-4f7f-bd3a-7baf7caa12ab"
+      responses:
+        200:
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        401:
+          description: Unauthenticated
+        404:
+          description: Tenant user not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ==============================
+  # PLATFORM USERS (platform_users)
+  # ==============================
+
+  /api/users/platform:
+    get:
+      summary: Get all platform users
+      tags: [Users - Platform]
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Platform users list (empty array if none)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlatformUser"
+        401:
+          description: Unauthenticated
+
+    post:
+      summary: Create platform user
+      tags: [Users - Platform]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlatformUserCreateRequest"
+      responses:
+        201:
+          description: Created platform user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformUser"
+        400:
+          description: Validation error
+        401:
+          description: Unauthenticated
+        409:
+          description: Duplicate email
+
+  /api/users/platform/{platformUserId}:
+    get:
+      summary: Get platform user by platformUserId
+      tags: [Users - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: platformUserId
+          required: true
+          schema:
+            type: string
+          example: "5e9e7c3d-6d4a-4f0b-86f6-2b9dd7c6a2b1"
+      responses:
+        200:
+          description: Platform user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformUser"
+        401:
+          description: Unauthenticated
+        404:
+          description: Platform user not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      summary: Update platform user
+      tags: [Users - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: platformUserId
+          required: true
+          schema:
+            type: string
+          example: "5e9e7c3d-6d4a-4f0b-86f6-2b9dd7c6a2b1"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlatformUserUpdateRequest"
+      responses:
+        200:
+          description: Updated platform user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformUser"
+        400:
+          description: Validation error
+        401:
+          description: Unauthenticated
+        404:
+          description: Platform user not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        409:
+          description: Duplicate email
+
+    delete:
+      summary: Soft delete platform user
+      tags: [Users - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: platformUserId
+          required: true
+          schema:
+            type: string
+          example: "5e9e7c3d-6d4a-4f0b-86f6-2b9dd7c6a2b1"
+      responses:
+        200:
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        401:
+          description: Unauthenticated
+        404:
+          description: Platform user not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"

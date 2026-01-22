@@ -1,0 +1,443 @@
+// Prisma Schema for STP Operations & Maintenance Platform
+// Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// User Management
+// ============================================
+
+enum UserRole {
+  Admin
+  PlantManager
+  ProcessEngineer
+  MechanicalEngineer
+  LabEngineer
+  Employee
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      UserRole
+  biometricId String? @unique
+  contactNo String?
+  isActive  Boolean  @default(true)
+  resetRequired Boolean @default(false)
+  otp           String?
+  otpExpires    DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  createdTasks                Task[]                   @relation("TaskCreator")
+  assignedTasks               Task[]                   @relation("TaskAssignee")
+  submittedTasks              Task[]                   @relation("TaskSubmitter")
+  plantManagerApprovedTasks   Task[]                   @relation("TaskPlantManagerApprover")
+  plantManagerRejectedTasks   Task[]                   @relation("TaskPlantManagerRejecter")
+  adminApprovedTasks          Task[]                   @relation("TaskAdminApprover")
+  adminRejectedTasks          Task[]                   @relation("TaskAdminRejecter")
+  createdChecklists           ChecklistTemplate[]
+  requestedExpenses           Expense[]                @relation("ExpenseRequester")
+  approvedExpenses            Expense[]                @relation("ExpenseApprover")
+  attendanceRecords           AttendanceRecord[]
+  notifications               Notification[]
+  refreshTokens               RefreshToken[]
+  taskChecklistProgress       TaskChecklistProgress[]
+  taskAttachments             TaskAttachment[]
+  expenseDocuments            ExpenseDocument[]
+  notificationReadStatus      NotificationReadStatus[] @relation("NotificationReadStatus")
+  checklistAssignments        ChecklistEmployeeAssignment[]
+
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+// ============================================
+// Checklist Management
+// ============================================
+
+model ChecklistTemplate {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  category    String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  createdBy User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  items     ChecklistItem[]
+  tasks     Task[]
+
+  @@index([category])
+  @@index([createdById])
+  @@map("checklist_templates")
+}
+
+model ChecklistItem {
+  id           String  @id @default(uuid())
+  checklistId  String
+  text         String
+  isRequired   Boolean @default(false)
+  displayOrder Int     @default(0)
+  createdAt    DateTime @default(now())
+
+  // Relations
+  checklist ChecklistTemplate       @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+  progress  TaskChecklistProgress[]
+
+  @@index([checklistId])
+  @@index([displayOrder])
+  @@map("checklist_items")
+}
+
+// ============================================
+// Task Management
+// ============================================
+
+enum TaskType {
+  Recurring
+  OneTime
+}
+
+enum TaskPriority {
+  Low
+  Medium
+  High
+}
+
+enum TaskStatus {
+  Pending
+  InProgress
+  Completed
+  SubmittedToPlantManager
+  ApprovedByPlantManager
+  RejectedByPlantManager
+  SubmittedToAdmin
+  ApprovedByAdmin
+  RejectedByAdmin
+  Verified
+}
+
+enum Recurrence {
+  Daily
+  Weekly
+  Monthly
+  Quarterly
+}
+
+model Task {
+  id              String       @id @default(uuid())
+  title           String
+  description     String?
+  type            TaskType
+  priority        TaskPriority
+  status          TaskStatus   @default(Pending)
+  assignedToId    String?
+  assignedToRole  String?
+  checklistId     String?
+  dueDate         DateTime     @db.Date
+  recurrence      Recurrence?
+  createdById     String?
+  createdAt       DateTime     @default(now())
+  completedAt     DateTime?
+  updatedAt       DateTime     @updatedAt
+
+  // Approval workflow fields
+  submittedById                String?
+  submittedAt                  DateTime?
+  plantManagerApprovedById     String?
+  plantManagerApprovedAt       DateTime?
+  plantManagerRejectedById     String?
+  plantManagerRejectedAt       DateTime?
+  plantManagerRejectionReason  String?
+  adminApprovedById            String?
+  adminApprovedAt              DateTime?
+  adminRejectedById            String?
+  adminRejectedAt              DateTime?
+  adminRejectionReason         String?
+  submissionCount              Int      @default(0)
+
+  // Relations
+  assignedTo               User?                   @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy                User?                   @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  submittedBy              User?                   @relation("TaskSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  plantManagerApprovedBy   User?                   @relation("TaskPlantManagerApprover", fields: [plantManagerApprovedById], references: [id], onDelete: SetNull)
+  plantManagerRejectedBy   User?                   @relation("TaskPlantManagerRejecter", fields: [plantManagerRejectedById], references: [id], onDelete: SetNull)
+  adminApprovedBy          User?                   @relation("TaskAdminApprover", fields: [adminApprovedById], references: [id], onDelete: SetNull)
+  adminRejectedBy          User?                   @relation("TaskAdminRejecter", fields: [adminRejectedById], references: [id], onDelete: SetNull)
+  checklist                ChecklistTemplate?      @relation(fields: [checklistId], references: [id], onDelete: SetNull)
+  checklistProgress        TaskChecklistProgress[]
+  expenses                 Expense[]
+  attachments              TaskAttachment[]
+  notificationReadStatus   NotificationReadStatus[] @relation("NotificationReadStatus")
+
+  @@index([assignedToId])
+  @@index([status])
+  @@index([dueDate])
+  @@index([priority])
+  @@index([createdById])
+  @@map("tasks")
+}
+
+model TaskChecklistProgress {
+  id              String    @id @default(uuid())
+  taskId          String
+  checklistItemId String
+  completed       Boolean   @default(false)
+  completedById   String?
+  completedAt     DateTime?
+  expenseAmount   Decimal?  @default(0) @db.Decimal(10, 2)
+  expenseDescription String?
+
+  // Relations
+  task          Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  checklistItem ChecklistItem @relation(fields: [checklistItemId], references: [id], onDelete: Cascade)
+  completedBy   User?         @relation(fields: [completedById], references: [id], onDelete: SetNull)
+
+  assignedEmployees ChecklistEmployeeAssignment[] // Added
+
+  @@unique([taskId, checklistItemId])
+  @@index([taskId])
+  @@index([checklistItemId])
+  @@map("task_checklist_progress")
+}
+
+model ChecklistEmployeeAssignment {
+  id                      String                @id @default(uuid())
+  taskChecklistProgressId String
+  userId                  String
+
+  taskChecklistProgress   TaskChecklistProgress @relation(fields: [taskChecklistProgressId], references: [id], onDelete: Cascade)
+  user                    User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskChecklistProgressId, userId])
+  @@map("checklist_employee_assignments")
+}
+
+model TaskAttachment {
+  id         String   @id @default(uuid())
+  taskId     String
+  fileName   String
+  filePath   String
+  fileSize   Int?
+  uploadedById String?
+  uploadedAt DateTime @default(now())
+
+  // Relations
+  task       Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([taskId])
+  @@map("task_attachments")
+}
+
+// ============================================
+// Expense Management
+// ============================================
+
+enum ExpenseStatus {
+  Pending
+  Approved
+  Rejected
+}
+
+model Expense {
+  id              String        @id @default(uuid())
+  description     String
+  taskId          String?
+  amount          Decimal       @db.Decimal(10, 2)
+  status          ExpenseStatus @default(Pending)
+  requestedById   String?
+  requestedAt     DateTime      @default(now())
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  task        Task?             @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  requestedBy User?             @relation("ExpenseRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  approvedBy  User?             @relation("ExpenseApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  documents   ExpenseDocument[]
+
+  @@index([status])
+  @@index([requestedById])
+  @@index([taskId])
+  @@map("expenses")
+}
+
+model ExpenseDocument {
+  id         String   @id @default(uuid())
+  expenseId  String
+  fileName   String
+  filePath   String
+  fileSize   Int?
+  uploadedById String?
+  uploadedAt DateTime @default(now())
+
+  // Relations
+  expense    Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  uploadedBy User?   @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([expenseId])
+  @@map("expense_documents")
+}
+
+// ============================================
+// Attendance Management
+// ============================================
+
+enum AttendanceStatus {
+  Present
+  Absent
+  Late
+  HalfDay
+  OnLeave
+}
+
+model AttendanceRecord {
+  id        String           @id @default(uuid())
+  userId    String
+  date      DateTime         @db.Date
+  checkIn   DateTime?
+  checkOut  DateTime?
+  status    AttendanceStatus
+  location  String?
+  deviceId  String?
+  workHours Decimal?         @db.Decimal(4, 2)
+  notes     String?
+  createdAt DateTime         @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId])
+  @@index([date])
+  @@index([status])
+  @@map("attendance_records")
+}
+
+// ============================================
+// Notification System
+// ============================================
+
+enum NotificationType {
+  TaskAssigned
+  TaskOverdue
+  TaskSubmittedForApproval
+  TaskApprovedByPlantManager
+  TaskRejectedByPlantManager
+  TaskApprovedByAdmin
+  TaskRejectedByAdmin
+  ExpenseApproved
+  ExpenseRejected
+  ChecklistCompleted
+  SystemAlert
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  type      NotificationType
+  title     String
+  message   String
+  userId    String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+// Notification Read Status - Tracks read state for dynamic task-based notifications
+model NotificationReadStatus {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  taskId    String   @map("task_id")
+  isRead    Boolean  @default(false) @map("is_read")
+  isDeleted Boolean  @default(false) @map("is_deleted")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user User @relation("NotificationReadStatus", fields: [userId], references: [id], onDelete: Cascade)
+  task Task @relation("NotificationReadStatus", fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, taskId])
+  @@index([userId])
+  @@index([taskId])
+  @@index([isRead])
+  @@map("notification_read_status")
+}
+
+// ============================================
+// SCADA Integration
+// ============================================
+
+model ScadaDataPoint {
+  id        String   @id @default(uuid())
+  parameter String
+  value     String
+  unit      String?
+  timestamp DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  @@index([parameter])
+  @@index([timestamp])
+  @@map("scada_data_points")
+}
+
+enum ScadaStatus {
+  Connected
+  Disconnected
+  Error
+}
+
+model ScadaIntegrationConfig {
+  id            String      @id @default(uuid())
+  lastSync      DateTime?
+  syncFrequency String?
+  status        ScadaStatus @default(Connected)
+  updatedAt     DateTime    @updatedAt
+
+  @@map("scada_integration_config")
+}
+
+// ============================================
+// Authentication
+// ============================================
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}

@@ -1,0 +1,508 @@
+components:
+  schemas:
+    TenantStatus:
+      type: string
+      description: Tenant lifecycle status
+      enum: [Active, Suspended, Cancelled]
+
+    Tenant:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Tenant UUID
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        name:
+          type: string
+          example: "NTC Infra"
+        code:
+          type: string
+          description: Unique short code used for onboarding/URLs (stored in lowercase)
+          example: "ntc"
+        status:
+          $ref: "#/components/schemas/TenantStatus"
+        isDeleted:
+          type: boolean
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+
+    TenantCreateRequest:
+      type: object
+      required: [name, code]
+      properties:
+        name:
+          type: string
+          example: "NTC Infra"
+        code:
+          type: string
+          description: Will be trimmed and stored as lowercase
+          example: "ntc"
+        status:
+          $ref: "#/components/schemas/TenantStatus"
+
+    TenantUpdateRequest:
+      type: object
+      description: >
+        Any updatable tenant fields. System-managed fields (id, createdAt, updatedAt)
+        are ignored by the controller.
+      properties:
+        name:
+          type: string
+          example: "NTC Infra - Chennai"
+        code:
+          type: string
+          description: Will be trimmed and stored as lowercase
+          example: "ntc"
+        status:
+          $ref: "#/components/schemas/TenantStatus"
+        isDeleted:
+          type: boolean
+          description: Set to true to soft-delete, or false to restore.
+          example: false
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Tenant deleted (soft)"
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Tenant not found"
+        error:
+          type: string
+          example: "Internal Server Error"
+
+    ModuleToggle:
+      type: object
+      required: [moduleKey, enabled]
+      properties:
+        moduleKey:
+          type: string
+          description: Module key from Module table (e.g. TASKS, CHECKLISTS, ATTENDANCE)
+          example: "TASKS"
+        enabled:
+          type: boolean
+          example: true
+
+    FeatureToggle:
+      type: object
+      required: [featureKey, enabled]
+      properties:
+        featureKey:
+          type: string
+          description: Feature key from Feature table (e.g. EXPORT_EXCEL, SCADA_MODULE)
+          example: "EXPORT_EXCEL"
+        enabled:
+          type: boolean
+          example: true
+
+    TenantModuleItem:
+      type: object
+      properties:
+        key:
+          type: string
+          example: "TASKS"
+        name:
+          type: string
+          example: "Tasks"
+        enabled:
+          type: boolean
+          example: true
+
+    TenantFeatureItem:
+      type: object
+      properties:
+        key:
+          type: string
+          example: "EXPORT_EXCEL"
+        name:
+          type: string
+          example: "Export to Excel"
+        enabled:
+          type: boolean
+          example: true
+
+paths:
+  # ==========================================================
+  # PLATFORM (SuperAdmin) — Tenant (Organization) CRUD
+  # Mounted under /api/tenant/platform/...
+  # Requires: req.scope = RoleScope.PLATFORM (via authMiddleware)
+  # ==========================================================
+
+  /api/tenant/platform:
+    post:
+      summary: Create tenant (Platform / SuperAdmin)
+      description: Creates a new tenant (organization). Tenant code must be unique.
+      tags: [Tenant - Platform]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantCreateRequest"
+      responses:
+        201:
+          description: Tenant created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        400:
+          description: Missing name/code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+        403:
+          description: Platform (SuperAdmin) access required
+        409:
+          description: Tenant code already exists (Prisma P2002)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    get:
+      summary: Get all tenants (Platform / SuperAdmin)
+      description: Returns tenants (optionally filter by status, search by name/code, include soft-deleted).
+      tags: [Tenant - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Search by tenant name/code (case-insensitive)
+          example: "ntc"
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/TenantStatus"
+          description: Filter by status
+          example: "Active"
+        - in: query
+          name: includeDeleted
+          schema:
+            type: string
+            enum: ["true", "false"]
+          description: If "true", includes soft-deleted tenants too
+          example: "false"
+      responses:
+        200:
+          description: Tenants list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tenant"
+        401:
+          description: Unauthenticated
+        403:
+          description: Platform (SuperAdmin) access required
+
+  /api/tenant/platform/{id}:
+    get:
+      summary: Get tenant by ID (Platform / SuperAdmin)
+      tags: [Tenant - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+      responses:
+        200:
+          description: Tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        404:
+          description: Tenant not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+        403:
+          description: Platform (SuperAdmin) access required
+
+    patch:
+      summary: Update tenant (Platform / SuperAdmin)
+      description: Updates tenant fields (name/code/status). Soft-deleted tenants cannot be updated.
+      tags: [Tenant - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantUpdateRequest"
+      responses:
+        200:
+          description: Updated tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        404:
+          description: Tenant not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        409:
+          description: Tenant code already exists (Prisma P2002)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+        403:
+          description: Platform (SuperAdmin) access required
+
+    delete:
+      summary: Soft delete tenant (Platform / SuperAdmin)
+      description: Soft deletes a tenant (sets isDeleted=true and status=Suspended).
+      tags: [Tenant - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Tenant deleted (soft)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        404:
+          description: Tenant not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+        403:
+          description: Platform (SuperAdmin) access required
+
+  /api/tenant/platform/by-code/{code}:
+    get:
+      summary: Get tenant by code (Platform / SuperAdmin)
+      tags: [Tenant - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: code
+          required: true
+          schema:
+            type: string
+          description: Tenant code (will be normalized to lowercase)
+          example: "ntc"
+      responses:
+        200:
+          description: Tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        404:
+          description: Tenant not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+        403:
+          description: Platform (SuperAdmin) access required
+
+  # ==========================================================
+  # TENANT SELF-SERVICE (Tenant scope) — Tenant users
+  # Requires: req.tenantId set by authMiddleware
+  # ==========================================================
+
+  /api/tenant/me:
+    get:
+      summary: Get current tenant (Tenant scope)
+      description: Returns tenant details for the logged-in tenant user (uses req.tenantId).
+      tags: [Tenant - Self Service]
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Current tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        400:
+          description: tenantId missing in request context
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+
+  /api/tenant/modules:
+    get:
+      summary: Get enabled modules for tenant (Tenant scope)
+      tags: [Tenant - Self Service]
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: List of modules for current tenant
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TenantModuleItem"
+        400:
+          description: tenantId missing in request context
+        401:
+          description: Unauthenticated
+
+    patch:
+      summary: Update tenant modules (Tenant scope)
+      description: >
+        Updates module enable/disable for the current tenant.
+        Requires permission MODULES:UPDATE (requirePermission middleware).
+      tags: [Tenant - Self Service]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "#/components/schemas/ModuleToggle"
+            examples:
+              enableTasksDisableAttendance:
+                value:
+                  - moduleKey: "TASKS"
+                    enabled: true
+                  - moduleKey: "ATTENDANCE"
+                    enabled: false
+      responses:
+        200:
+          description: Applied updates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ModuleToggle"
+        400:
+          description: Body must be an array of { moduleKey, enabled }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+        403:
+          description: Forbidden (missing permission)
+
+  /api/tenant/features:
+    get:
+      summary: Get enabled features for tenant (Tenant scope)
+      tags: [Tenant - Self Service]
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: List of features for current tenant
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TenantFeatureItem"
+        400:
+          description: tenantId missing in request context
+        401:
+          description: Unauthenticated
+
+    patch:
+      summary: Update tenant features (Tenant scope)
+      description: >
+        Updates feature flags for the current tenant.
+        Requires permission FEATURES:UPDATE (requirePermission middleware).
+      tags: [Tenant - Self Service]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "#/components/schemas/FeatureToggle"
+            examples:
+              enableExportDisableScada:
+                value:
+                  - featureKey: "EXPORT_EXCEL"
+                    enabled: true
+                  - featureKey: "SCADA_MODULE"
+                    enabled: false
+      responses:
+        200:
+          description: Applied updates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FeatureToggle"
+        400:
+          description: Body must be an array of { featureKey, enabled }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+        403:
+          description: Forbidden (missing permission)

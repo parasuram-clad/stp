@@ -1,0 +1,221 @@
+components:
+  schemas:
+    Category:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "3bd2d8a1-0f0b-4f7f-bd3a-7baf7caa12ab"
+        tenantId:
+          type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        key:
+          type: string
+          example: "ELECTRICAL"
+        categoryName:
+          type: string
+          example: "Electrical"
+        createdById:
+          type: string
+          nullable: true
+          example: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+        isDeleted:
+          type: boolean
+          example: false
+        updatedById:
+          type: string
+          nullable: true
+          example: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+        deletedById:
+          type: string
+          nullable: true
+          example: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+
+    CategoryCreateRequest:
+      type: object
+      required: [key, categoryName]
+      properties:
+        key:
+          type: string
+          example: "ELECTRICAL"
+        categoryName:
+          type: string
+          example: "Electrical"
+
+    CategoryUpdateRequest:
+      type: object
+      properties:
+        key:
+          type: string
+          example: "MECHANICAL"
+        categoryName:
+          type: string
+          example: "Mechanical"
+        isDeleted:
+          type: boolean
+          example: false
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Category deleted (soft)"
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Category not found"
+
+paths:
+  /api/categories/tenant/{tenantId}:
+    get:
+      summary: Get all categories by tenantId
+      tags: [Categories - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Category list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+        401:
+          description: Unauthenticated
+
+    post:
+      summary: Create category under tenantId
+      tags: [Categories - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryCreateRequest"
+      responses:
+        201:
+          description: Created category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        400:
+          description: Validation error
+        401:
+          description: Unauthenticated
+        409:
+          description: Duplicate key within tenant
+
+  /api/categories/tenant/{tenantId}/{categoryId}:
+    get:
+      summary: Get category by tenantId and categoryId
+      tags: [Categories - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: categoryId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        401:
+          description: Unauthenticated
+        404:
+          description: Category not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      summary: Update category by tenantId and categoryId
+      tags: [Categories - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: categoryId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryUpdateRequest"
+      responses:
+        200:
+          description: Updated category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        401:
+          description: Unauthenticated
+        404:
+          description: Category not found
+        409:
+          description: Duplicate key within tenant
+
+    delete:
+      summary: Soft delete category by tenantId and categoryId
+      tags: [Categories - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: categoryId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        401:
+          description: Unauthenticated
+        404:
+          description: Category not found

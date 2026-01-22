@@ -1,0 +1,192 @@
+
+tags:
+  - name: Checklist Items
+    description: CRUD for individual items within a Checklist Template
+
+paths:
+  /api/checklist-items/templates/tenant/{tenantId}/{checklistTemplateId}/items:
+    get:
+      summary: Get all items in a checklist template
+      tags: [Checklist Items]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          schema:
+            type: string
+          required: true
+        - in: path
+          name: checklistTemplateId
+          schema:
+            type: string
+          required: true
+      responses:
+        "200":
+          description: List of items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChecklistItem"
+    post:
+      summary: Add an item to a checklist template
+      tags: [Checklist Items]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          schema:
+            type: string
+          required: true
+        - in: path
+          name: checklistTemplateId
+          schema:
+            type: string
+          required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - text
+              properties:
+                text:
+                  type: string
+                isRequired:
+                  type: boolean
+                  default: false
+                displayOrder:
+                  type: integer
+                  default: 0
+      responses:
+        "201":
+          description: Created item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChecklistItem"
+
+  /api/checklist-items/items/tenant/{tenantId}/{checklistItemId}:
+    get:
+      summary: Get a single checklist item
+      tags: [Checklist Items]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          schema:
+            type: string
+          required: true
+        - in: path
+          name: checklistItemId
+          schema:
+            type: string
+          required: true
+      responses:
+        "200":
+          description: Checklist Item details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChecklistItem"
+        "404":
+          description: Not found
+
+    patch:
+      summary: Update a checklist item
+      tags: [Checklist Items]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          schema:
+            type: string
+          required: true
+        - in: path
+          name: checklistItemId
+          schema:
+            type: string
+          required: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text:
+                  type: string
+                isRequired:
+                  type: boolean
+                displayOrder:
+                  type: integer
+                isDeleted:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChecklistItem"
+
+    delete:
+      summary: Soft delete a checklist item
+      tags: [Checklist Items]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          schema:
+            type: string
+          required: true
+        - in: path
+          name: checklistItemId
+          schema:
+            type: string
+          required: true
+      responses:
+        "200":
+          description: Soft deleted successfully
+
+components:
+  schemas:
+    ChecklistItem:
+      type: object
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        checklistTemplateId:
+          type: string
+        text:
+          type: string
+        isRequired:
+          type: boolean
+        displayOrder:
+          type: integer
+        isDeleted:
+          type: boolean
+        createdById:
+          type: string
+          nullable: true
+        updatedById:
+          type: string
+          nullable: true
+        deletedById:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time

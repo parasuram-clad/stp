@@ -1,0 +1,544 @@
+components:
+  schemas:
+    DailyLog:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "uuid"
+        tenantId:
+          type: string
+          example: "uuid"
+        date:
+          type: string
+          format: date
+          example: "2026-01-12"
+
+        createdById:
+          type: string
+          nullable: true
+          example: "uuid"
+        updatedById:
+          type: string
+          nullable: true
+          example: "uuid"
+        deletedById:
+          type: string
+          nullable: true
+          example: "uuid"
+
+        isDeleted:
+          type: boolean
+          example: false
+
+        flowReadings:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlowReading"
+        powerReadings:
+          type: array
+          items:
+            $ref: "#/components/schemas/PowerReading"
+        loadReadings:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoadReading"
+
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-12T09:30:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-12T09:35:00.000Z"
+
+    FlowReading:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "uuid"
+        description:
+          type: string
+          example: "Pallavaram"
+        initialReading:
+          type: number
+          example: 100.5
+        finalReading:
+          type: number
+          example: 150.75
+        quantity:
+          type: number
+          description: "Calculated quantity (e.g. ML)"
+          example: 50.25
+        category:
+          type: string
+          nullable: true
+          example: "INLET"
+
+    PowerReading:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "uuid"
+        description:
+          type: string
+          example: "E.B"
+        hoursRun:
+          type: number
+          nullable: true
+          description: "Decimal(5,2) max 999.99"
+          example: 2.5
+        initialReading:
+          type: number
+          nullable: true
+          description: "Decimal(10,2) max 99999999.99"
+          example: 1200.0
+        finalReading:
+          type: number
+          nullable: true
+          description: "Decimal(10,2) max 99999999.99"
+          example: 1300.0
+        units:
+          type: number
+          description: "Decimal(10,2) max 99999999.99"
+          example: 100.25
+        powerFactor:
+          type: number
+          nullable: true
+          description: "Decimal(4,3) max 9.999"
+          example: 0.94
+
+    LoadReading:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "uuid"
+        description:
+          type: string
+          example: "TNRDC (24 KL)"
+        value:
+          type: number
+          description: "Decimal(10,2) max 99999999.99"
+          example: 10.0
+        unit:
+          type: string
+          nullable: true
+          example: "Loads"
+
+    DailyLogCreateRequest:
+      type: object
+      required: [date]
+      properties:
+        date:
+          type: string
+          format: date
+          example: "2026-01-12"
+        flowReadings:
+          type: array
+          items:
+            type: object
+            required: [description, initialReading, finalReading, quantity]
+            properties:
+              description:
+                type: string
+                example: "Pallavaram"
+              initialReading:
+                type: number
+                example: 100.5
+              finalReading:
+                type: number
+                example: 150.75
+              quantity:
+                type: number
+                example: 50.25
+              category:
+                type: string
+                nullable: true
+                example: "INLET"
+        powerReadings:
+          type: array
+          items:
+            type: object
+            required: [description, units]
+            properties:
+              description:
+                type: string
+                example: "E.B"
+              hoursRun:
+                type: number
+                nullable: true
+                example: 2.5
+              initialReading:
+                type: number
+                nullable: true
+                example: 1200.0
+              finalReading:
+                type: number
+                nullable: true
+                example: 1300.0
+              units:
+                type: number
+                example: 100.25
+              powerFactor:
+                type: number
+                nullable: true
+                example: 0.94
+        loadReadings:
+          type: array
+          items:
+            type: object
+            required: [description, value]
+            properties:
+              description:
+                type: string
+                example: "TNRDC (24 KL)"
+              value:
+                type: number
+                example: 10.0
+              unit:
+                type: string
+                nullable: true
+                example: "Loads"
+
+    DailyLogUpdateRequest:
+      type: object
+      description: |
+        PATCH updates the DailyLog.
+        If flowReadings/powerReadings/loadReadings are provided, they replace the existing readings for that log.
+      properties:
+        date:
+          type: string
+          format: date
+          example: "2026-01-13"
+        isDeleted:
+          type: boolean
+          example: false
+        flowReadings:
+          type: array
+          items:
+            type: object
+            required: [description, initialReading, finalReading, quantity]
+            properties:
+              description:
+                type: string
+                example: "Pallavaram"
+              initialReading:
+                type: number
+                example: 100.5
+              finalReading:
+                type: number
+                example: 150.75
+              quantity:
+                type: number
+                example: 50.25
+              category:
+                type: string
+                nullable: true
+                example: "INLET"
+        powerReadings:
+          type: array
+          items:
+            type: object
+            required: [description, units]
+            properties:
+              description:
+                type: string
+                example: "E.B"
+              hoursRun:
+                type: number
+                nullable: true
+                example: 2.5
+              initialReading:
+                type: number
+                nullable: true
+                example: 1200.0
+              finalReading:
+                type: number
+                nullable: true
+                example: 1300.0
+              units:
+                type: number
+                example: 100.25
+              powerFactor:
+                type: number
+                nullable: true
+                example: 0.94
+        loadReadings:
+          type: array
+          items:
+            type: object
+            required: [description, value]
+            properties:
+              description:
+                type: string
+                example: "TNRDC (24 KL)"
+              value:
+                type: number
+                example: 10.0
+              unit:
+                type: string
+                nullable: true
+                example: "Loads"
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Daily log deleted successfully"
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Daily log not found"
+
+paths:
+  /api/daily-logs/tenant/{tenantId}:
+    get:
+      summary: Get daily logs
+      tags: [Daily Logs]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+          description: Tenant UUID
+        - in: query
+          name: fromDate
+          schema: { type: string, format: date }
+          description: Filter from date (yyyy-mm-dd)
+        - in: query
+          name: toDate
+          schema: { type: string, format: date }
+          description: Filter to date (yyyy-mm-dd)
+      responses:
+        200:
+          description: List of daily logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DailyLog"
+        401:
+          description: Unauthenticated
+
+    post:
+      summary: Create daily log with readings
+      tags: [Daily Logs]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+          description: Tenant UUID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DailyLogCreateRequest"
+            examples:
+              sample:
+                value:
+                  date: "2026-01-12"
+                  flowReadings:
+                    - description: "Pallavaram"
+                      initialReading: 100.5
+                      finalReading: 150.75
+                      quantity: 50.25
+                      category: "INLET"
+                  powerReadings:
+                    - description: "E.B"
+                      hoursRun: 2.5
+                      initialReading: 1200
+                      finalReading: 1300
+                      units: 100.25
+                      powerFactor: 0.94
+                  loadReadings:
+                    - description: "TNRDC (24 KL)"
+                      value: 10
+                      unit: "Loads"
+      responses:
+        201:
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyLog"
+        400:
+          description: Validation error (invalid date/number or numeric overflow)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                invalidDate:
+                  value: { message: "Invalid date (expected yyyy-mm-dd)" }
+                invalidNumber:
+                  value: { message: "powerReadings[0].units must be a valid number" }
+        401:
+          description: Unauthenticated
+        409:
+          description: Daily log already exists for this date
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                exists:
+                  value: { message: "Daily log already exists for this date" }
+
+  /api/daily-logs/tenant/{tenantId}/{id}:
+    get:
+      summary: Get daily log by ID
+      tags: [Daily Logs]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+          description: Tenant UUID
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+          description: DailyLog UUID
+      responses:
+        200:
+          description: Daily log details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyLog"
+        401:
+          description: Unauthenticated
+        404:
+          description: Daily log not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                notFound:
+                  value: { message: "Daily log not found" }
+
+    patch:
+      summary: Update daily log (and optionally replace readings)
+      tags: [Daily Logs]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+          description: Tenant UUID
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+          description: DailyLog UUID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DailyLogUpdateRequest"
+            examples:
+              updateDateOnly:
+                value:
+                  date: "2026-01-13"
+              replaceReadings:
+                value:
+                  flowReadings:
+                    - description: "Pallavaram"
+                      initialReading: 100.5
+                      finalReading: 150.75
+                      quantity: 50.25
+                      category: "INLET"
+                  powerReadings:
+                    - description: "E.B"
+                      hoursRun: 2.5
+                      initialReading: 1200
+                      finalReading: 1300
+                      units: 100.25
+                      powerFactor: 0.94
+                  loadReadings:
+                    - description: "TNRDC (24 KL)"
+                      value: 10
+                      unit: "Loads"
+      responses:
+        200:
+          description: Updated daily log
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyLog"
+        400:
+          description: Validation error (invalid date/number or numeric overflow)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+        404:
+          description: Daily log not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        409:
+          description: Daily log already exists for this date
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      summary: Delete daily log (soft delete)
+      tags: [Daily Logs]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+          description: Tenant UUID
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+          description: DailyLog UUID
+      responses:
+        200:
+          description: Deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+              examples:
+                deleted:
+                  value: { message: "Daily log deleted successfully" }
+        401:
+          description: Unauthenticated
+        404:
+          description: Daily log not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"

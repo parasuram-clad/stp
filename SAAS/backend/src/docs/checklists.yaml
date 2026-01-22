@@ -1,0 +1,299 @@
+components:
+  schemas:
+    ChecklistTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Checklist template UUID
+          example: "c7a0d8f2-8b0e-4d46-9e6f-3e3b2d2dcd12"
+        tenantId:
+          type: string
+          description: Tenant UUID
+          example: "e7b1ae6f-9f3b-48d4-8742-53661dc4204d"
+        templateName:
+          type: string
+          example: "Daily STP Checklist"
+        description:
+          type: string
+          nullable: true
+          example: "Daily operational checks"
+        categoryId:
+          type: string
+          nullable: true
+          description: Optional Category UUID
+          example: "3bd2d8a1-0f0b-4f7f-bd3a-7baf7caa12ab"
+        createdById:
+          type: string
+          nullable: true
+          description: User UUID (set from token on server side)
+          example: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:35:00.000Z"
+        isDeleted:
+          type: boolean
+          example: false
+        updatedById:
+          type: string
+          nullable: true
+          example: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+        deletedById:
+          type: string
+          nullable: true
+          example: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+
+    ChecklistTemplateCreateRequest:
+      type: object
+      required: [templateName]
+      properties:
+        templateName:
+          type: string
+          example: "Daily STP Checklist"
+        description:
+          type: string
+          nullable: true
+          example: "Daily operational checks"
+        categoryId:
+          type: string
+          nullable: true
+          example: "3bd2d8a1-0f0b-4f7f-bd3a-7baf7caa12ab"
+
+    ChecklistTemplateUpdateRequest:
+      type: object
+      properties:
+        templateName:
+          type: string
+          example: "Daily STP Checklist - Updated"
+        description:
+          type: string
+          nullable: true
+          example: "Updated description"
+        categoryId:
+          type: string
+          nullable: true
+          example: "3bd2d8a1-0f0b-4f7f-bd3a-7baf7caa12ab"
+        isDeleted:
+          type: boolean
+          example: false
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "ChecklistTemplate deleted (soft)"
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "ChecklistTemplate not found"
+
+paths:
+  /api/checklists/templates/tenant/{tenantId}:
+    get:
+      summary: Get all checklist templates for a tenant
+      tags: [Checklists - Templates]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          description: Tenant UUID
+      responses:
+        200:
+          description: List of checklist templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChecklistTemplate"
+        401:
+          description: Unauthenticated
+
+    post:
+      summary: Create a checklist template for a tenant
+      tags: [Checklists - Templates]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          description: Tenant UUID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChecklistTemplateCreateRequest"
+            examples:
+              sample:
+                value:
+                  templateName: "Daily STP Checklist"
+                  description: "Daily operational checks"
+                  categoryId: "3bd2d8a1-0f0b-4f7f-bd3a-7baf7caa12ab"
+      responses:
+        201:
+          description: Created checklist template
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChecklistTemplate"
+        400:
+          description: Validation error (templateName missing)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                missingTemplateName:
+                  value:
+                    message: "templateName is required"
+        401:
+          description: Unauthenticated
+
+  /api/checklists/templates/tenant/{tenantId}/{checklistTemplateId}:
+    get:
+      summary: Get checklist template by tenantId and checklistTemplateId
+      tags: [Checklists - Templates]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          description: Tenant UUID
+        - in: path
+          name: checklistTemplateId
+          required: true
+          schema:
+            type: string
+          description: ChecklistTemplate UUID
+      responses:
+        200:
+          description: Checklist template
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChecklistTemplate"
+        401:
+          description: Unauthenticated
+        404:
+          description: ChecklistTemplate not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                notFound:
+                  value:
+                    message: "ChecklistTemplate not found"
+
+    patch:
+      summary: Update checklist template by tenantId and checklistTemplateId
+      tags: [Checklists - Templates]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          description: Tenant UUID
+        - in: path
+          name: checklistTemplateId
+          required: true
+          schema:
+            type: string
+          description: ChecklistTemplate UUID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChecklistTemplateUpdateRequest"
+            examples:
+              sample:
+                value:
+                  templateName: "Daily STP Checklist - Updated"
+                  description: "Updated description"
+                  categoryId: null
+                  isDeleted: false
+      responses:
+        200:
+          description: Updated checklist template
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChecklistTemplate"
+        401:
+          description: Unauthenticated
+        404:
+          description: ChecklistTemplate not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                notFound:
+                  value:
+                    message: "ChecklistTemplate not found"
+
+    delete:
+      summary: Soft delete checklist template by tenantId and checklistTemplateId
+      tags: [Checklists - Templates]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          description: Tenant UUID
+        - in: path
+          name: checklistTemplateId
+          required: true
+          schema:
+            type: string
+          description: ChecklistTemplate UUID
+      responses:
+        200:
+          description: Soft deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+              examples:
+                deleted:
+                  value:
+                    message: "ChecklistTemplate deleted (soft)"
+        401:
+          description: Unauthenticated
+        404:
+          description: ChecklistTemplate not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                notFound:
+                  value:
+                    message: "ChecklistTemplate not found"

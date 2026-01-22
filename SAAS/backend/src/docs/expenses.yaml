@@ -1,0 +1,212 @@
+components:
+  schemas:
+    ExpenseStatus:
+      type: string
+      enum: [Pending, Approved, Rejected]
+
+    Expense:
+      type: object
+      properties:
+        id: { type: string, example: "1e35e8c6-2d61-4bd2-9a8e-cc1d3e4f0a11" }
+        tenantId: { type: string, example: "e7b1ae6f-9f3b-48d4-8742-53661dc4204d" }
+        description: { type: string, example: "Diesel purchase" }
+        taskId: { type: string, nullable: true, example: null }
+        checklistId: { type: string, nullable: true, example: null }
+        checklistItemId: { type: string, nullable: true, example: null }
+        amount: { type: string, example: "2500.00" }
+        status:
+          $ref: "#/components/schemas/ExpenseStatus"
+        requestedById: { type: string, nullable: true, example: null }
+        requestedAt: { type: string, format: date-time }
+        approvedById: { type: string, nullable: true, example: null }
+        approvedAt: { type: string, format: date-time, nullable: true, example: null }
+        rejectionReason: { type: string, nullable: true, example: null }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        updatedById: { type: string, nullable: true, example: null }
+        deletedById: { type: string, nullable: true, example: null }
+        isDeleted: { type: boolean, example: false }
+
+    ExpenseCreateRequest:
+      type: object
+      required: [description, amount]
+      properties:
+        description: { type: string, example: "Diesel purchase" }
+        amount: { type: number, example: 2500 }
+        status:
+          $ref: "#/components/schemas/ExpenseStatus"
+        taskId: { type: string, nullable: true, example: null }
+        checklistId: { type: string, nullable: true, example: null }
+        checklistItemId: { type: string, nullable: true, example: null }
+        requestedById: { type: string, nullable: true, example: null }
+        approvedById: { type: string, nullable: true, example: null }
+        approvedAt: { type: string, format: date-time, nullable: true, example: null }
+        rejectionReason: { type: string, nullable: true, example: null }
+
+    ExpenseUpdateRequest:
+      type: object
+      properties:
+        description: { type: string, example: "Diesel purchase - updated" }
+        amount: { type: number, example: 2750 }
+        status:
+          $ref: "#/components/schemas/ExpenseStatus"
+        taskId: { type: string, nullable: true, example: null }
+        checklistId: { type: string, nullable: true, example: null }
+        checklistItemId: { type: string, nullable: true, example: null }
+        requestedById: { type: string, nullable: true, example: null }
+        approvedById: { type: string, nullable: true, example: null }
+        approvedAt: { type: string, format: date-time, nullable: true, example: null }
+        rejectionReason: { type: string, nullable: true, example: null }
+        isDeleted: { type: boolean, example: false }
+
+    MessageResponse:
+      type: object
+      properties:
+        message: { type: string, example: "Expense deleted (soft)" }
+
+    ErrorResponse:
+      type: object
+      properties:
+        message: { type: string, example: "Expense not found" }
+
+paths:
+  /api/expenses/tenant/{tenantId}:
+    get:
+      summary: Get all expenses by tenantId
+      tags: [Expenses - Tenant]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Expense list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Expense" }
+        401: { description: Unauthenticated }
+
+    post:
+      summary: Create expense under tenantId
+      tags: [Expenses - Tenant]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExpenseCreateRequest" }
+            examples:
+              sample:
+                value:
+                  description: "Diesel purchase"
+                  amount: 2500
+                  status: "Pending"
+                  taskId: null
+                  checklistId: null
+                  checklistItemId: null
+      responses:
+        201:
+          description: Created expense
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Expense" }
+        400: { description: Validation error / FK error }
+        401: { description: Unauthenticated }
+
+  /api/expenses/tenant/{tenantId}/{expenseId}:
+    get:
+      summary: Get expense by tenantId and expenseId
+      tags: [Expenses - Tenant]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: expenseId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Expense
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Expense" }
+        401: { description: Unauthenticated }
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+    patch:
+      summary: Update expense by tenantId and expenseId
+      tags: [Expenses - Tenant]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: expenseId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExpenseUpdateRequest" }
+            examples:
+              sample:
+                value:
+                  description: "Diesel purchase - updated"
+                  amount: 2750
+                  status: "Approved"
+                  approvedAt: "2026-01-10T09:30:00.000Z"
+                  isDeleted: false
+      responses:
+        200:
+          description: Updated expense
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Expense" }
+        400: { description: Validation error / FK error }
+        401: { description: Unauthenticated }
+        404: { description: Not found }
+
+    delete:
+      summary: Soft delete expense by tenantId and expenseId
+      tags: [Expenses - Tenant]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: expenseId
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageResponse" }
+        401: { description: Unauthenticated }
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }

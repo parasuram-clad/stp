@@ -1,0 +1,23 @@
+// This file has been disabled as it was causing PrismaClient initialization errors
+// The experimental defineConfig API from "prisma/config" is not available in Prisma 7.2.0
+// Standard Prisma configuration is done through:
+// - prisma/schema.prisma (database connection)
+// - .env file (DATABASE_URL)
+// - src/prisma/client.ts (PrismaClient instantiation)
+
+/*
+import "dotenv/config";
+import { defineConfig } from "prisma/config";
+
+export default defineConfig({
+    schema: "prisma/schema.prisma",
+
+    datasource: {
+        url: process.env.DATABASE_URL!,
+    },
+
+    migrations: {
+        seed: "tsx prisma/seed.ts",
+    },
+});
+*/

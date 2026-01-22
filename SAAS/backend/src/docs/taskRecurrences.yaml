@@ -1,0 +1,368 @@
+components:
+  schemas:
+    TaskRecurrence:
+      type: object
+      properties:
+        id:
+          type: string
+          description: TaskRecurrence UUID
+          example: "2b0b5f3a-3c3b-4b73-8f9f-8c7a0a4f1c99"
+        tenantId:
+          type: string
+          description: Tenant UUID
+          example: "e7b1ae6f-9f3b-48d4-8742-53661dc4204d"
+        taskId:
+          type: string
+          description: Task UUID
+          example: "b7b25e1c-1a19-4f50-bc0e-02b4e8a5dfb1"
+        recurrenceNumber:
+          type: integer
+          description: Which occurrence (1,2,3...)
+          example: 1
+        scheduledDate:
+          type: string
+          format: date
+          description: Date of this recurrence instance
+          example: "2026-01-12"
+        scheduledTime:
+          type: string
+          description: Time of this recurrence instance (HH:mm or HH:mm:ss)
+          example: "10:00"
+        isCompleted:
+          type: boolean
+          example: false
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-01-12T10:05:00.000Z"
+        completedById:
+          type: string
+          nullable: true
+          description: User UUID who completed
+          example: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+        notes:
+          type: string
+          nullable: true
+          example: "Checked and verified"
+        isDeleted:
+          type: boolean
+          example: false
+        updatedById:
+          type: string
+          nullable: true
+          example: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+        deletedById:
+          type: string
+          nullable: true
+          example: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-12T09:30:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-12T09:35:00.000Z"
+
+    TaskRecurrenceCreateRequest:
+      type: object
+      required:
+        - recurrenceNumber
+        - scheduledDate
+        - scheduledTime
+      properties:
+        recurrenceNumber:
+          type: integer
+          example: 1
+        scheduledDate:
+          type: string
+          format: date
+          example: "2026-01-12"
+        scheduledTime:
+          type: string
+          description: "HH:mm or HH:mm:ss"
+          example: "10:00"
+        notes:
+          type: string
+          nullable: true
+          example: "First check"
+
+    TaskRecurrenceUpdateRequest:
+      type: object
+      properties:
+        recurrenceNumber:
+          type: integer
+          example: 2
+        scheduledDate:
+          type: string
+          format: date
+          example: "2026-01-12"
+        scheduledTime:
+          type: string
+          description: "HH:mm or HH:mm:ss"
+          example: "14:00"
+        notes:
+          type: string
+          nullable: true
+          example: "Updated schedule"
+        isCompleted:
+          type: boolean
+          example: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-01-12T14:10:00.000Z"
+        completedById:
+          type: string
+          nullable: true
+          example: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+        isDeleted:
+          type: boolean
+          example: false
+
+    TaskRecurrenceMessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "TaskRecurrence deleted (soft)"
+
+    TaskRecurrenceErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "TaskRecurrence not found"
+
+paths:
+  "/api/tasks/recurrences/tenant/{tenantId}/task/{taskId}":
+    get:
+      summary: Get all recurrence instances for a task
+      tags:
+        - [Task - Recurrences]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          description: Tenant UUID
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+          description: Task UUID
+      responses:
+        200:
+          description: List of task recurrences
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TaskRecurrence"
+        401:
+          description: Unauthenticated
+        404:
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrenceErrorResponse"
+
+    post:
+      summary: Create a recurrence instance for a task
+      tags:
+        - [Task - Recurrences]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          description: Tenant UUID
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+          description: Task UUID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskRecurrenceCreateRequest"
+            examples:
+              sample:
+                value:
+                  recurrenceNumber: 1
+                  scheduledDate: "2026-01-12"
+                  scheduledTime: "10:00"
+                  notes: "First check"
+      responses:
+        201:
+          description: Created recurrence instance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrence"
+        400:
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrenceErrorResponse"
+              examples:
+                missing:
+                  value:
+                    message: "recurrenceNumber is required"
+        401:
+          description: Unauthenticated
+        409:
+          description: Duplicate recurrenceNumber for same task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrenceErrorResponse"
+              examples:
+                duplicate:
+                  value:
+                    message: "TaskRecurrence already exists for this recurrenceNumber"
+        404:
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrenceErrorResponse"
+
+  "/api/tasks/recurrences/tenant/{tenantId}/{taskRecurrenceId}":
+    get:
+      summary: Get a recurrence instance by ID
+      tags:
+        - [Task - Recurrences]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          description: Tenant UUID
+        - in: path
+          name: taskRecurrenceId
+          required: true
+          schema:
+            type: string
+          description: TaskRecurrence UUID
+      responses:
+        200:
+          description: Recurrence instance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrence"
+        401:
+          description: Unauthenticated
+        404:
+          description: TaskRecurrence not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrenceErrorResponse"
+
+    patch:
+      summary: Update a recurrence instance
+      tags:
+        - [Task - Recurrences]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          description: Tenant UUID
+        - in: path
+          name: taskRecurrenceId
+          required: true
+          schema:
+            type: string
+          description: TaskRecurrence UUID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskRecurrenceUpdateRequest"
+            examples:
+              complete:
+                value:
+                  isCompleted: true
+                  completedAt: "2026-01-12T10:05:00.000Z"
+                  completedById: "a0c0b3b6-9a16-4c05-bf1c-7df2e9d5f1bd"
+      responses:
+        200:
+          description: Updated recurrence instance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrence"
+        401:
+          description: Unauthenticated
+        404:
+          description: TaskRecurrence not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrenceErrorResponse"
+        409:
+          description: Duplicate recurrenceNumber for same task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrenceErrorResponse"
+
+    delete:
+      summary: Soft delete a recurrence instance
+      tags:
+        - [Task - Recurrences]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          description: Tenant UUID
+        - in: path
+          name: taskRecurrenceId
+          required: true
+          schema:
+            type: string
+          description: TaskRecurrence UUID
+      responses:
+        200:
+          description: Soft deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrenceMessageResponse"
+        401:
+          description: Unauthenticated
+        404:
+          description: TaskRecurrence not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRecurrenceErrorResponse"

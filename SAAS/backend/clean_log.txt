@@ -1,0 +1,7 @@
+Starting deletion of duplicate JS files...
+[SUCCESS] Deleted: d:\Cumulus Clad\STP_NTC_infra\SAAS\backend\src\controllers\authController.js
+[SUCCESS] Deleted: d:\Cumulus Clad\STP_NTC_infra\SAAS\backend\src\routes\authRoutes.js
+[SUCCESS] Deleted: d:\Cumulus Clad\STP_NTC_infra\SAAS\backend\src\lib\prisma.js
+[SUCCESS] Deleted: d:\Cumulus Clad\STP_NTC_infra\SAAS\backend\src\middleware\authMiddleware.js
+[SUCCESS] Deleted: d:\Cumulus Clad\STP_NTC_infra\SAAS\backend\src\middleware\checkPermission.js
+Deletion process completed.

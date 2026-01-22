@@ -1,0 +1,171 @@
+SAAS/
+└─ backend/
+   ├─ .env                     (already present)
+   ├─ package.json
+   ├─ tsconfig.json
+   ├─ src/
+   │  ├─ app.ts
+   │  ├─ server.ts
+   │  ├─ prisma/
+   │  │   └─ client.ts
+   │  ├─ middleware/
+   │  │   ├─ auth.ts
+   │  │   ├─ permission.ts
+   │  │   └─ feature.ts
+   │  ├─ utils/
+   │  │   ├─ jwt.ts
+   │  │   └─ password.ts
+   │  └─ routes/
+   │      ├─ platform.ts
+   │      ├─ auth.ts
+   │      ├─ tenant.ts
+   │      ├─ roles.ts
+   │      ├─ users.ts
+   │      ├─ tasks.ts
+   │      ├─ checklists.ts
+   │      ├─ expenses.ts
+   │      ├─ attendance.ts
+   │      ├─ scada.ts
+   │      └─ reports.ts
+   └─ prisma/
+      └─ schema.prisma   (unchanged – you keep the existing version)
+
+
+
+
+
+
+
+-----------------------------------------------------------------------
+
+
+
+SAAS\backend\src\utils\jwt.ts:
+-----------------------------
+
+import jwt from 'jsonwebtoken';
+
+const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1h';
+
+
+export interface JwtPayload {
+    userId: string;
+    tenantId: string;
+    membershipId: string;
+    role: string;
+}
+
+export const signJwt = (payload: JwtPayload): string => {
+    return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+};
+
+export const verifyJwt = (token: string): JwtPayload => {
+    return jwt.verify(token, JWT_SECRET) as JwtPayload;
+};
+
+------------------------------------
+
+SAAS\backend\src\controllers\authController.ts:
+---------------------------------------------
+
+import { Request, Response, NextFunction } from 'express';
+import { prisma } from '../prisma/client';
+import { signJwt } from '../utils/jwt';
+import { comparePassword } from '../utils/password';
+
+export const login = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const { email, password } = req.body;
+        // Search in User model (tenant users)
+        // Since email is unique per tenant, but login is usually global or requires tenant context.
+        // If the system requires unique emails across all tenants, we can just findUnique.
+        // Looking at schema: User has @@unique([tenantId, email]). So email is NOT unique globally across users table.
+        // However PlatformUser has unique email.
+
+        // If email is not unique globally, the user must provide tenantId or we search slightly differently?
+        // Or maybe we treat email as unique for login purposes (enforced by app logic) or we assume the user knows their tenant?
+        // Let's assume for now we search for the user. If multiple exist, login might fail or we default to one?
+        // A common pattern in multi-tenant with non-unique emails is to ask for Tenant ID/Subdomain.
+        // Or we can assume email IS unique for now or just pick the first one.
+
+        // Let's try to find a user with this email.
+        const users = await prisma.user.findMany({ where: { email } });
+        if (users.length === 0) {
+            return res.status(401).json({ error: 'Invalid credentials' });
+        }
+
+        // Determine which user (if multiple) - for now just take the first one or throw if ambiguous?
+        // Simple approach: Check password for the found user(s).
+
+        // NOTE: In a real app with same-email-multiple-tenants, we'd need tenant context.
+        // Let's assume the body might contain tenantCode or we just pick the first match.
+
+        const user = users[0]; // Simplification
+        const ok = await comparePassword(password, user.password);
+        if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
+
+        // Get active membership for this user to include in token
+        const membership = await prisma.membership.findFirst({
+            where: { userId: user.id },
+            include: { role: true }
+        });
+
+        // Sign JWT
+        const token = signJwt({
+            userId: user.id,
+            tenantId: user.tenantId,
+            membershipId: membership?.id || '',
+            role: membership?.role?.key || 'USER'
+        });
+
+        res.json({ accessToken: token });
+    } catch (err) {
+        next(err);
+    }
+};
+-----------------------------------------------
+
+SAAS\backend\src\middleware\auth.ts:
+-----------------------------------
+
+import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import { prisma } from '../prisma/client';
+
+declare global {
+    namespace Express {
+        interface Request {
+            userId?: string;
+            tenantId?: string;
+            membershipId?: string;
+        }
+    }
+}
+
+const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
+
+export const authMiddleware = async (req: Request, res: Response, next: NextFunction) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        return res.status(401).json({ error: 'Missing or invalid Authorization header' });
+    }
+    const token = authHeader.split(' ')[1];
+    try {
+        const payload = jwt.verify(token, JWT_SECRET) as any;
+        req.userId = payload.userId;
+        req.tenantId = payload.tenantId;
+        req.membershipId = payload.membershipId;
+        // optional: verify user still exists
+        const user = await prisma.user.findUnique({ where: { id: req.userId } });
+        if (!user) {
+            return res.status(401).json({ error: 'User no longer exists' });
+        }
+        next();
+    } catch (err) {
+        console.error('Auth error:', err);
+        return res.status(401).json({ error: 'Invalid token' });
+    }
+};
+
+--------------------------------------------

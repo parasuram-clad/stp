@@ -1,0 +1,223 @@
+components:
+  schemas:
+    RevenueStatus:
+      type: string
+      enum: [Draft, Submitted, Approved, Rejected]
+      example: Draft
+
+    Revenue:
+      type: object
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        date:
+          type: string
+          format: date
+        title:
+          type: string
+        description:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
+        rate:
+          type: number
+        amount:
+          type: number
+        status:
+          $ref: "#/components/schemas/RevenueStatus"
+        submittedTo:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    RevenueCreateRequest:
+      type: object
+      required: [date, title, quantity, unit, rate, amount]
+      properties:
+        date:
+          type: string
+          format: date
+          example: "2026-01-12"
+        title:
+          type: string
+          example: "Sludge Disposal"
+        description:
+          type: string
+        quantity:
+          type: number
+          example: 5
+        unit:
+          type: string
+          example: "Trucks"
+        rate:
+          type: number
+          example: 5000
+        amount:
+          type: number
+          example: 25000
+        status:
+          $ref: "#/components/schemas/RevenueStatus"
+        submittedTo:
+          type: string
+
+    RevenueUpdateRequest:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        title:
+          type: string
+        description:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
+        rate:
+          type: number
+        amount:
+          type: number
+        status:
+          $ref: "#/components/schemas/RevenueStatus"
+        submittedTo:
+          type: string
+
+paths:
+  /api/revenues/tenant/{tenantId}:
+    get:
+      summary: Get revenues
+      tags: [Revenue]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { $ref: "#/components/schemas/RevenueStatus" }
+        - in: query
+          name: fromDate
+          schema: { type: string, format: date }
+        - in: query
+          name: toDate
+          schema: { type: string, format: date }
+      responses:
+        200:
+          description: List of revenues
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Revenue"
+
+    post:
+      summary: Create revenue record
+      tags: [Revenue]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevenueCreateRequest"
+      responses:
+        201:
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Revenue"
+        400:
+          description: Validation error
+
+  /api/revenues/tenant/{tenantId}/{id}:
+    get:
+      summary: Get revenue by ID
+      tags: [Revenue]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Revenue details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Revenue"
+        404:
+          description: Not found
+
+    patch:
+      summary: Update revenue record
+      tags: [Revenue]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevenueUpdateRequest"
+      responses:
+        200:
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Revenue"
+        404:
+          description: Not found
+
+    delete:
+      summary: Delete revenue record
+      tags: [Revenue]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        200:
+          description: Deleted successfully

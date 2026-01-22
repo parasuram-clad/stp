@@ -1,0 +1,619 @@
+# SAAS\backend\src\docs\roles.yaml
+
+components:
+  schemas:
+    RoleScope:
+      type: string
+      description: Role scope (platform-wide vs tenant-specific)
+      enum: [PLATFORM, TENANT]
+
+    Role:
+      type: object
+      description: Tenant role (stored in roles table)
+      properties:
+        id:
+          type: string
+          description: Role UUID
+          example: "b34f1b6e-6c9e-4f0d-8b0b-6f0dd9b6a3c1"
+        scope:
+          $ref: "#/components/schemas/RoleScope"
+        tenantId:
+          type: string
+          nullable: true
+          description: Tenant UUID (null only for PLATFORM-scoped roles)
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        key:
+          type: string
+          description: Unique role key (unique per tenant; also unique for platform roles by scope+key)
+          example: "PLANT_MANAGER"
+        name:
+          type: string
+          example: "Plant Manager"
+        description:
+          type: string
+          nullable: true
+          example: "Can approve tasks and manage checklists"
+        level:
+          type: integer
+          description: Role hierarchy level (1 = top)
+          example: 1
+        parentRoleId:
+          type: string
+          nullable: true
+          description: Parent role UUID (if using hierarchy)
+          example: null
+        isSystem:
+          type: boolean
+          description: If true, role is protected from update/delete
+          example: false
+        isDeleted:
+          type: boolean
+          description: Soft delete flag
+          example: false
+        deletedAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        createdById:
+          type: string
+          nullable: true
+          description: User UUID who created the role
+          example: "d7a3b9c2-2d7c-4d3b-8d7b-1b2c3d4e5f6a"
+        updatedById:
+          type: string
+          nullable: true
+          description: User UUID who last updated the role
+          example: "d7a3b9c2-2d7c-4d3b-8d7b-1b2c3d4e5f6a"
+        deletedById:
+          type: string
+          nullable: true
+          description: User UUID who soft-deleted the role
+          example: "d7a3b9c2-2d7c-4d3b-8d7b-1b2c3d4e5f6a"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+
+    RoleCreateRequest:
+      type: object
+      required: [key, name]
+      properties:
+        key:
+          type: string
+          example: "PLANT_MANAGER"
+        name:
+          type: string
+          example: "Plant Manager"
+        description:
+          type: string
+          nullable: true
+          example: "Can approve tasks and manage checklists"
+        level:
+          type: integer
+          example: 1
+        parentRoleId:
+          type: string
+          nullable: true
+          example: null
+
+    RoleUpdateRequest:
+      type: object
+      description: Updatable role fields (system roles cannot be updated)
+      properties:
+        key:
+          type: string
+          example: "PLANT_MANAGER"
+        name:
+          type: string
+          example: "Plant Manager"
+        description:
+          type: string
+          nullable: true
+          example: "Updated description"
+        level:
+          type: integer
+          example: 2
+        parentRoleId:
+          type: string
+          nullable: true
+          example: null
+
+    PlatformRole:
+      type: object
+      description: Platform role (stored in platform_roles table)
+      properties:
+        id:
+          type: string
+          example: "3f6acdd0-0a07-4c6e-9dc4-2b7dfe5a1e4b"
+        key:
+          type: string
+          description: Unique platform role key
+          example: "SUPER_ADMIN"
+        name:
+          type: string
+          example: "Super Admin"
+        description:
+          type: string
+          nullable: true
+          example: "Full platform access"
+        isSystem:
+          type: boolean
+          example: true
+        isDeleted:
+          type: boolean
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-06T09:30:00.000Z"
+
+    PlatformRoleCreateRequest:
+      type: object
+      required: [key, name]
+      properties:
+        key:
+          type: string
+          example: "SUPPORT_ADMIN"
+        name:
+          type: string
+          example: "Support Admin"
+        description:
+          type: string
+          nullable: true
+          example: "Can view tenants and support issues"
+        isSystem:
+          type: boolean
+          description: Usually false for API-created platform roles
+          example: false
+
+    PlatformRoleUpdateRequest:
+      type: object
+      description: Updatable platform role fields (system roles cannot be updated)
+      properties:
+        key:
+          type: string
+          example: "SUPPORT_ADMIN"
+        name:
+          type: string
+          example: "Support Admin"
+        description:
+          type: string
+          nullable: true
+          example: "Updated description"
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Role deleted (soft)"
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Role not found"
+        error:
+          type: string
+          example: "Internal Server Error"
+
+paths:
+  # ==========================================================
+  # PLATFORM — Platform Roles CRUD (platform_roles table)
+  # Mounted under /api/roles/platform/...
+  # ==========================================================
+
+  /api/roles/platform:
+    get:
+      summary: Get all platform roles
+      tags: [Roles - Platform]
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Platform roles list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlatformRole"
+        401:
+          description: Unauthenticated
+
+    post:
+      summary: Create platform role
+      tags: [Roles - Platform]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlatformRoleCreateRequest"
+      responses:
+        201:
+          description: Platform role created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformRole"
+        400:
+          description: Missing key/name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+        409:
+          description: Role key already exists (Prisma P2002)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/roles/platform/{id}:
+    get:
+      summary: Get platform role by ID
+      tags: [Roles - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+          example: "3f6acdd0-0a07-4c6e-9dc4-2b7dfe5a1e4b"
+      responses:
+        200:
+          description: Platform role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformRole"
+        401:
+          description: Unauthenticated
+        404:
+          description: Platform role not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      summary: Update platform role
+      tags: [Roles - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlatformRoleUpdateRequest"
+      responses:
+        200:
+          description: Updated platform role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformRole"
+        401:
+          description: Unauthenticated
+        404:
+          description: Platform role not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        409:
+          description: Role key already exists (Prisma P2002)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      summary: Soft delete platform role
+      tags: [Roles - Platform]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Platform role deleted (soft)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        401:
+          description: Unauthenticated
+        404:
+          description: Platform role not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ==========================================================
+  # TENANT — Roles CRUD (official)
+  # Mounted under /api/roles/tenant/:tenantId/...
+  # ==========================================================
+
+  /api/roles/tenant/{tenantId}:
+    get:
+      summary: Get all tenant roles by tenantId
+      tags: [Roles - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+      responses:
+        200:
+          description: Tenant roles list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Role"
+        401:
+          description: Unauthenticated
+        400:
+          description: tenantId missing/invalid
+
+    post:
+      summary: Create tenant role under tenantId
+      tags: [Roles - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleCreateRequest"
+      responses:
+        201:
+          description: Tenant role created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        400:
+          description: Missing tenantId/key/name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        401:
+          description: Unauthenticated
+        409:
+          description: Role key already exists (Prisma P2002)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/roles/tenant/{tenantId}/{id}:
+    get:
+      summary: Get tenant role by roleId within tenantId
+      tags: [Roles - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+          example: "b34f1b6e-6c9e-4f0d-8b0b-6f0dd9b6a3c1"
+      responses:
+        200:
+          description: Tenant role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        401:
+          description: Unauthenticated
+        404:
+          description: Role not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      summary: Update tenant role under tenantId
+      description: System roles cannot be updated.
+      tags: [Roles - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+          example: "b34f1b6e-6c9e-4f0d-8b0b-6f0dd9b6a3c1"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleUpdateRequest"
+      responses:
+        200:
+          description: Updated tenant role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        401:
+          description: Unauthenticated
+        403:
+          description: System role cannot be updated
+        404:
+          description: Role not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        409:
+          description: Role key already exists (Prisma P2002)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      summary: Soft delete tenant role under tenantId
+      description: System roles cannot be deleted.
+      tags: [Roles - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+          example: "b34f1b6e-6c9e-4f0d-8b0b-6f0dd9b6a3c1"
+      responses:
+        200:
+          description: Role deleted (soft)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        401:
+          description: Unauthenticated
+        403:
+          description: System role cannot be deleted
+        404:
+          description: Role not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ==========================================================
+  # TENANT — Roles CRUD (compatibility)
+  # Supports old UI calls:
+  #   GET  /api/roles?tenantId=...
+  #   POST /api/roles?tenantId=...
+  # ==========================================================
+
+  /api/roles:
+    get:
+      summary: Get all tenant roles by tenantId (query param) - Compatibility
+      tags: [Roles - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+      responses:
+        200:
+          description: Tenant roles list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Role"
+        400:
+          description: tenantId missing in query
+        401:
+          description: Unauthenticated
+
+    post:
+      summary: Create tenant role by tenantId (query param) - Compatibility
+      tags: [Roles - Tenant]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: tenantId
+          required: true
+          schema:
+            type: string
+          example: "8e3b1c52-7c1c-4c2a-9b3a-2e33e3e01b1a"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleCreateRequest"
+      responses:
+        201:
+          description: Tenant role created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        400:
+          description: Missing tenantId/key/name
+        401:
+          description: Unauthenticated
+        409:
+          description: Role key already exists (Prisma P2002)
